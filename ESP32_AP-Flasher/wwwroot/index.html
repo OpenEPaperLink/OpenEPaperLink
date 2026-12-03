@@ -328,7 +328,7 @@ options:
 					</select>
 				</p>
 				<p>
-					<label for="apcfgledbrightness">RGB LED brightness</label>
+					<label for="apcfgledbrightness">Status LED brightness</label>
 					<select id="apcfgledbrightness">
 						<option value="0">off</option>
 						<option value="15">10%</option>
@@ -347,6 +347,25 @@ options:
 						<option value="128">50%</option>
 						<option value="192">75%</option>
 						<option value="255" selected>100%</option>
+					</select>
+				</p>
+				<p title="Rotate the built-in display. Touch input is rotated with it.">
+					<label for="apcfgtftrotation">TFT rotation</label>
+					<select id="apcfgtftrotation">
+						<option value="0" selected>0&deg;</option>
+						<option value="1">90&deg;</option>
+						<option value="2">180&deg;</option>
+						<option value="3">270&deg;</option>
+					</select>
+				</p>
+				<p title="Split the touch screen into zones. Touching a zone is reported as a button press of the display's tag (BUTTON1 is the top left zone, counting left to right, then top to bottom), which Home Assistant offers as a device trigger.">
+					<label for="apcfgtouchzones">Touch zones</label>
+					<select id="apcfgtouchzones">
+						<option value="2" selected>2 (left / right)</option>
+						<option value="4">4 (2 &times; 2)</option>
+						<option value="6">6 (2 columns &times; 3 rows)</option>
+						<option value="9">9 (3 &times; 3)</option>
+						<option value="10">10 (2 columns &times; 5 rows)</option>
 					</select>
 				</p>
 				<p>

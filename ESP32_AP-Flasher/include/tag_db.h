@@ -112,6 +112,8 @@ struct Config {
     char alias[32];
     uint8_t led;
     uint8_t tft;
+    uint8_t tftrotation;
+    uint8_t touchzones;
     uint8_t language;
     uint8_t maxsleep;
     uint8_t stopsleep;
