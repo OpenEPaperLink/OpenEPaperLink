@@ -150,5 +150,8 @@ class TFTLock {
 
 void TFTLog(String text);
 void sendAvail(uint8_t wakeupReason);
+/// @brief Applies config.tftrotation to the display (RGB panels only) and clears it
+/// @param redraw show the display's current picture again afterwards
+void tftApplyRotation(bool redraw = true);
 
 #endif

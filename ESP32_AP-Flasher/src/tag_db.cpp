@@ -388,6 +388,8 @@ void initAPconfig() {
     if (APconfig["alias"]) strlcpy(config.alias, APconfig["alias"], sizeof(config.alias));
     config.led = APconfig["led"].is<uint8_t>() ? APconfig["led"] : 255;
     config.tft = APconfig["tft"].is<uint8_t>() ? APconfig["tft"] : 255;
+    config.tftrotation = APconfig["tftrotation"].is<uint8_t>() ? APconfig["tftrotation"] : 0;
+    config.touchzones = APconfig["touchzones"].is<uint8_t>() ? APconfig["touchzones"] : 2;
     config.language = APconfig["language"].is<uint8_t>() ? APconfig["language"] : 0;
     config.maxsleep = APconfig["maxsleep"].is<uint8_t>() ? APconfig["maxsleep"] : 10;
     config.stopsleep = APconfig["stopsleep"].is<uint8_t>() ? APconfig["stopsleep"] : 1;
@@ -434,6 +436,8 @@ void saveAPconfig() {
     APconfig["alias"] = config.alias;
     APconfig["led"] = config.led;
     APconfig["tft"] = config.tft;
+    APconfig["tftrotation"] = config.tftrotation;
+    APconfig["touchzones"] = config.touchzones;
     APconfig["language"] = config.language;
     APconfig["maxsleep"] = config.maxsleep;
     APconfig["stopsleep"] = config.stopsleep;

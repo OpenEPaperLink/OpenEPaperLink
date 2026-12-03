@@ -70,6 +70,15 @@ window.addEventListener("loadConfig", function () {
 			if (data.hasSubGhz == 0) {
 				$("#apcfgsubgigchid").parentNode.style.display = 'none';
 			}
+			if (data.hasLED == 0) {
+				$("#apcfgledbrightness").parentNode.style.display = 'none';
+			}
+			if (data.hasTFTRotation != 1) {
+				$("#apcfgtftrotation").parentNode.style.display = 'none';
+			}
+			if (data.hasTouch != 1) {
+				$("#apcfgtouchzones").parentNode.style.display = 'none';
+			}
 			if (data.savespace) {
 			}
 			if (data.radio_mac) {
@@ -970,6 +979,8 @@ document.addEventListener("loadTab", function (event) {
 						$('#apcfgble').value = data.ble;
 						$("#apcfgledbrightness").value = data.led;
 						$("#apcfgtftbrightness").value = data.tft;
+						$("#apcfgtftrotation").value = data.tftrotation ?? 0;
+						$("#apcfgtouchzones").value = data.touchzones ?? 2;
 						$("#apcfglanguage").value = data.language;
 						$("#apclatency").value = data.maxsleep;
 						$("#apcpreventsleep").value = data.stopsleep;
@@ -1010,6 +1021,8 @@ $('#apcfgsave').onclick = function () {
 	formData.append('ble', $('#apcfgble').value);
 	formData.append('led', $('#apcfgledbrightness').value);
 	formData.append('tft', $('#apcfgtftbrightness').value);
+	formData.append('tftrotation', $('#apcfgtftrotation').value);
+	formData.append('touchzones', $('#apcfgtouchzones').value);
 	formData.append('language', $('#apcfglanguage').value);
 	formData.append('maxsleep', $('#apclatency').value);
 	formData.append('stopsleep', $('#apcpreventsleep').value);

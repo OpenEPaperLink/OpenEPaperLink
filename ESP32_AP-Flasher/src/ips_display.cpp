@@ -301,63 +301,181 @@ Arduino_RGB_Display* gfx = new Arduino_RGB_Display(
 #endif
 #endif
 
-#if defined HAS_GT911_TOUCH
+#if defined HAS_GT911_TOUCH || defined HAS_CST3240_TOUCH
 #include <Wire.h>
+
+#define TOUCH_MAX_POINTS 5
+static_assert(LCD_WIDTH == LCD_HEIGHT, "touch rotation assumes a square panel");
+
+/// @brief Reads the touch controller. Fills up to TOUCH_MAX_POINTS points in panel coordinates.
+/// @return the number of points touching the panel, 0 when nothing touches it
+static uint8_t touch_read(uint16_t* xs, uint16_t* ys, uint8_t* ids, uint8_t* sizes);
+
+#if defined HAS_GT911_TOUCH
 #include <Touch_GT911.h>
 #define TOUCH_GT911_SCL 45
 #define TOUCH_GT911_SDA 19
-int touch_last_x = 0, touch_last_y = 0;
-uint32_t last_touch_read = 0;
-uint8_t is_new_touch_checked = false;
 Touch_GT911 ts = Touch_GT911(TOUCH_GT911_SDA, TOUCH_GT911_SCL, max(480, 0), max(480, 0));
 
-void touch_init()
-{
+void touch_init() {
     ts.begin();
 }
-void touch_loop()
-{
-    if (millis() - last_touch_read >= 50) {
-        last_touch_read = millis();
-        ts.read();
-        if (ts.isTouched)
-        {
-            uint8_t count = ts.touches;
-            if (count > 5) count = 5;  // the GT911 tracks at most 5 points
-            uint16_t xs[5], ys[5];
-            uint8_t ids[5], sizes[5];
-            for (uint8_t i = 0; i < count; i++) {
-                xs[i] = map(ts.points[i].x, 480, 0, 0, 480 - 1);
-                ys[i] = map(ts.points[i].y, 480, 0, 0, 480 - 1);
-                ids[i] = ts.points[i].id;
-                sizes[i] = ts.points[i].size;
-            }
-            touch_last_x = xs[0];
-            touch_last_y = ys[0];
-            // Stream the real touch positions (also while dragging) over websocket
-            wsSendTouch(count, xs, ys, ids, sizes);
-            Serial.printf("Touch position X: %i Y: %i\r\n", touch_last_x, touch_last_y);
-            if(is_new_touch_checked == false)
-            {
-                is_new_touch_checked = true;
-                if(touch_last_x <= 240)
-                    sendAvail(WAKEUP_REASON_BUTTON1);
-                else
-                    sendAvail(WAKEUP_REASON_BUTTON2);
-            }
-        }else{
-            if (is_new_touch_checked)  // fingers just left the panel, send one release event
-                wsSendTouch(0, nullptr, nullptr, nullptr, nullptr);
-            is_new_touch_checked = false;
+
+static uint8_t touch_read(uint16_t* xs, uint16_t* ys, uint8_t* ids, uint8_t* sizes) {
+    ts.read();
+    if (!ts.isTouched) return 0;
+    uint8_t count = ts.touches;
+    if (count > TOUCH_MAX_POINTS) count = TOUCH_MAX_POINTS;  // the GT911 tracks at most 5 points
+    for (uint8_t i = 0; i < count; i++) {
+        xs[i] = map(ts.points[i].x, 480, 0, 0, 480 - 1);
+        ys[i] = map(ts.points[i].y, 480, 0, 0, 480 - 1);
+        ids[i] = ts.points[i].id;
+        sizes[i] = ts.points[i].size;
+    }
+    return count;
+}
+
+#else  // HAS_CST3240_TOUCH: Hynitron CST3240 of the LilyGO T-Panel S3
+
+/* The CST3240 shares the I2C bus with the XL9535 port expander, which also
+   holds its reset line. Touch data is a 27 byte block at register 0xD000:
+   byte 5 holds the number of fingers, finger 0 sits at offset 0 and finger
+   n > 0 at 2 + 5n, each as [id<<4 | state, x>>4, y>>4, x&15<<4 | y&15, pressure].
+   Writing 0xAB to 0xD000 afterwards tells the chip the data has been read. */
+#define CST3240_REG_TOUCH_H 0xD0
+#define CST3240_REG_TOUCH_L 0x00
+#define CST3240_DATA_LEN 27
+#define CST3240_SYNC 0xAB
+
+static bool cst3240_found = false;
+
+void touch_init() {
+    Arduino_XL9535SWSPI* expander = static_cast<Arduino_XL9535SWSPI*>(bus);
+    expander->pinMode(XL95X5_TOUCH_RST, OUTPUT);
+    expander->digitalWrite(XL95X5_TOUCH_RST, LOW);
+    delay(20);
+    expander->digitalWrite(XL95X5_TOUCH_RST, HIGH);
+    delay(100);
+    Wire.beginTransmission(CST3240_ADDRESS);
+    cst3240_found = (Wire.endTransmission() == 0);
+    Serial.printf("CST3240 touch controller %s\r\n", cst3240_found ? "found" : "not found");
+}
+
+static uint8_t touch_read(uint16_t* xs, uint16_t* ys, uint8_t* ids, uint8_t* sizes) {
+    if (!cst3240_found) return 0;
+    uint8_t raw[CST3240_DATA_LEN];
+    Wire.beginTransmission(CST3240_ADDRESS);
+    Wire.write(CST3240_REG_TOUCH_H);
+    Wire.write(CST3240_REG_TOUCH_L);
+    if (Wire.endTransmission(false) != 0) return 0;
+    if (Wire.requestFrom((uint8_t)CST3240_ADDRESS, (uint8_t)CST3240_DATA_LEN) != CST3240_DATA_LEN) return 0;
+    Wire.readBytes(raw, CST3240_DATA_LEN);
+    Wire.beginTransmission(CST3240_ADDRESS);
+    Wire.write(CST3240_REG_TOUCH_H);
+    Wire.write(CST3240_REG_TOUCH_L);
+    Wire.write(CST3240_SYNC);
+    Wire.endTransmission();
+
+    uint8_t count = raw[5] & 0x0F;
+    if (count > TOUCH_MAX_POINTS) count = TOUCH_MAX_POINTS;
+    for (uint8_t i = 0; i < count; i++) {
+        const uint8_t* p = &raw[i == 0 ? 0 : 2 + 5 * i];
+        uint16_t x = (p[1] << 4) | (p[3] >> 4);
+        uint16_t y = (p[2] << 4) | (p[3] & 0x0F);
+        xs[i] = x < LCD_WIDTH ? x : LCD_WIDTH - 1;
+        ys[i] = y < LCD_HEIGHT ? y : LCD_HEIGHT - 1;
+        ids[i] = p[0] >> 4;
+        sizes[i] = p[4];
+    }
+    return count;
+}
+#endif
+
+/// @brief Turns panel coordinates into coordinates of the rotated picture, matching Arduino_RGB_Display's rotation
+static void touch_rotate(uint16_t& x, uint16_t& y) {
+    const uint16_t max = LCD_WIDTH - 1;
+    const uint16_t px = x, py = y;
+    switch (config.tftrotation & 3) {
+        case 1:
+            x = py;
+            y = max - px;
+            break;
+        case 2:
+            x = max - px;
+            y = max - py;
+            break;
+        case 3:
+            x = max - py;
+            y = px;
+            break;
+    }
+}
+
+/// @brief The zone (0 = top left, counting left to right, then top to bottom) a point falls in
+static uint8_t touch_zone(uint16_t x, uint16_t y) {
+    uint8_t cols = 2, rows = 1;
+    switch (config.touchzones) {
+        case 4:
+            rows = 2;
+            break;
+        case 6:
+            rows = 3;
+            break;
+        case 9:
+            cols = 3;
+            rows = 3;
+            break;
+        case 10:
+            rows = 5;
+            break;
+    }
+    uint8_t col = (uint32_t)x * cols / LCD_WIDTH;
+    uint8_t row = (uint32_t)y * rows / LCD_HEIGHT;
+    if (col >= cols) col = cols - 1;
+    if (row >= rows) row = rows - 1;
+    return row * cols + col;
+}
+
+static uint32_t last_touch_read = 0;
+static bool touch_down = false;
+
+void touch_loop() {
+    if (millis() - last_touch_read < 50) return;
+    last_touch_read = millis();
+
+    uint16_t xs[TOUCH_MAX_POINTS], ys[TOUCH_MAX_POINTS];
+    uint8_t ids[TOUCH_MAX_POINTS], sizes[TOUCH_MAX_POINTS];
+    uint8_t count = touch_read(xs, ys, ids, sizes);
+    if (count > 0) {
+        for (uint8_t i = 0; i < count; i++) touch_rotate(xs[i], ys[i]);
+        // Stream the real touch positions (also while dragging) over websocket
+        wsSendTouch(count, xs, ys, ids, sizes);
+        if (!touch_down) {
+            touch_down = true;
+            // a new touch is a button press of the display's tag: Home Assistant offers BUTTON1..BUTTON10 as triggers
+            uint8_t zone = touch_zone(xs[0], ys[0]);
+            Serial.printf("Touch position X: %u Y: %u zone %u\r\n", xs[0], ys[0], zone + 1);
+            sendAvail(WAKEUP_REASON_BUTTON1 + zone);
+            /* A touch is a single event. sendAvail() has already broadcast it; clear it now,
+               or every later status message of this tag (e.g. when the picture that answers
+               the touch arrives a second later) reports the button again, and Home Assistant
+               fires it a second time - a toggle then switches straight back. */
+            uint8_t mac[8];
+            WiFi.macAddress(mac);
+            memset(&mac[6], 0, 2);
+            TagDBLock lock;
+            tagRecord* tag = tagRecord::findByMAC(mac);
+            if (tag != nullptr) tag->wakeupReason = 0;
         }
+    } else if (touch_down) {
+        touch_down = false;
+        wsSendTouch(0, nullptr, nullptr, nullptr, nullptr);  // fingers just left the panel, send one release event
     }
 }
 #else
-void touch_init()
-{
+void touch_init() {
 }
-void touch_loop()
-{
+void touch_loop() {
 }
 #endif
 
@@ -535,6 +653,55 @@ void yellow_ap_touch_task(void* parameter) {
     }
 }
 
+#if defined HAS_LILYGO_TPANEL || defined HAS_4inch_TPANEL
+/// @brief Draws a full screen RGB565 picture. Hold TFTLock while calling.
+static void drawPanelImage(fs::File& file) {
+    /* The RGB panel is driven by Arduino_GFX (gfx), not by tft2: the
+       TFT_eSPI driver defines (ILI9341) force tft2 to 240x320, so a
+       sprite sized from tft2 read only part of the image and drew it
+       with the wrong row length. Use the panel's own size. */
+    long dx = gfx->width();
+    long dy = gfx->height();
+    size_t bytes = (size_t)dx * dy * 2;
+    uint16_t* buf = (uint16_t*)ps_malloc(bytes);
+    if (buf) {
+        file.readBytes((char*)buf, bytes);
+        gfx->draw16bitRGBBitmap(0, 0, buf, dx, dy);
+        free(buf);
+    }
+    tftLogscreen = false;
+}
+#endif
+
+void tftApplyRotation(bool redraw) {
+#if defined HAS_LILYGO_TPANEL || defined HAS_4inch_TPANEL
+    TFTLock lock;
+    gfx->setRotation(config.tftrotation & 3);
+    gfx->fillScreen(BLACK);
+    gfx->setCursor(0, 0);
+    tftLogscreen = true;
+    if (!redraw) return;
+
+    /* show the picture the display had again, now rotated. A received picture is kept
+       while previews are on; content the AP renders itself goes straight to the display
+       and is not kept, so that is rendered again instead. */
+    uint8_t mac[8];
+    WiFi.macAddress(mac);
+    memset(&mac[6], 0, 2);
+    char path[40];
+    snprintf(path, sizeof(path), "/current/%02X%02X%02X%02X%02X%02X%02X%02X.raw",
+             mac[7], mac[6], mac[5], mac[4], mac[3], mac[2], mac[1], mac[0]);
+    fs::File file = contentFS->open(path);
+    if (file) {
+        drawPanelImage(file);
+        file.close();
+        return;
+    }
+    tagRecord* tag = tagRecord::findByMAC(mac);
+    if (tag != nullptr) tag->nextupdate = 0;
+#endif
+}
+
 void yellow_ap_display_loop(void) {
     static time_t last_update = 0;
 
@@ -559,19 +726,7 @@ void yellow_ap_display_loop(void) {
             {
                 TFTLock lock;
 #if defined HAS_LILYGO_TPANEL || defined HAS_4inch_TPANEL
-                /* The RGB panel is driven by Arduino_GFX (gfx), not by tft2: the
-                   TFT_eSPI driver defines (ILI9341) force tft2 to 240x320, so a
-                   sprite sized from tft2 read only part of the image and drew it
-                   with the wrong row length. Use the panel's own size. */
-                long dx = gfx->width();
-                long dy = gfx->height();
-                size_t bytes = (size_t)dx * dy * 2;
-                uint16_t* buf = (uint16_t*)ps_malloc(bytes);
-                if (buf) {
-                    file.readBytes((char*)buf, bytes);
-                    gfx->draw16bitRGBBitmap(0, 0, buf, dx, dy);
-                    free(buf);
-                }
+                drawPanelImage(file);
                 file.close();
 #else
                 TFT_eSprite spr = TFT_eSprite(&tft2);
