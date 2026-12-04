@@ -525,6 +525,7 @@
 									let bufh = (data[4] << 8) | data[3];
 									if ((bufw == tagTypes[hwtype].width || bufw == tagTypes[hwtype].height) && (bufh == tagTypes[hwtype].width || bufh == tagTypes[hwtype].height) && (data[5] <= 3)) {
 										// valid header for g5 compression
+										window.opener.imageHeader = { w: bufw, h: bufh };
 										if (data[5] == 2) bufh *= 2;
 										data = window.opener.processG5(data.subarray(headerSize), bufw, bufh);
 									}
@@ -568,17 +569,26 @@
 									}
 								} else {
 
-									const offsetRed = (data.length >= (canvas.width * canvas.height / 8) * 2) ? canvas.width * canvas.height / 8 : 0;
+									// bit planes, one bit per pixel per plane, rows padded to whole bytes, as drawCanvas()
+									// in main.js reads them; the row length comes from the image's own header where it has one
+									const planeWidth = window.opener.imageHeader?.w || canvas.width;
+									const planeHeight = window.opener.imageHeader?.h || canvas.height;
+									const rowBytes = (planeWidth + 7) >> 3;
+									const planeSize = rowBytes * planeHeight;
+									const offsetRed = (data.length >= planeSize * 2) ? planeSize : 0;
 									let pixelValue = 0;
 									const colorTable = tagTypes[hwtype].colortable;
-									for (let i = 0; i < data.length; i++) {
-										for (let j = 0; j < 8; j++) {
-											const pixelIndex = i * 8 + j;
+									for (let y = 0; y < Math.min(canvas.height, planeHeight); y++) {
+										for (let x = 0; x < Math.min(canvas.width, planeWidth); x++) {
+											const i = y * rowBytes + (x >> 3);
+											if (i >= data.length) break;
+											const bit = 1 << (7 - (x & 7));
 											if (offsetRed) {
-												pixelValue = ((data[i] & (1 << (7 - j))) ? 1 : 0) | (((data[i + offsetRed] & (1 << (7 - j))) ? 1 : 0) << 1);
+												pixelValue = ((data[i] & bit) ? 1 : 0) | (((data[i + offsetRed] & bit) ? 1 : 0) << 1);
 											} else {
-												pixelValue = ((data[i] & (1 << (7 - j))) ? 1 : 0);
+												pixelValue = ((data[i] & bit) ? 1 : 0);
 											}
+											const pixelIndex = y * canvas.width + x;
 											imageData.data[pixelIndex * 4] = colorTable[pixelValue][0];
 											imageData.data[pixelIndex * 4 + 1] = colorTable[pixelValue][1];
 											imageData.data[pixelIndex * 4 + 2] = colorTable[pixelValue][2];

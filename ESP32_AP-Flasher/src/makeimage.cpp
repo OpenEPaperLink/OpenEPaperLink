@@ -197,7 +197,7 @@ uint8_t *g5Compress(uint16_t width, uint16_t height, uint8_t *buffer, uint16_t b
     rc = g5_encode_init(&g5enc, width, height, outbuffer, buffersize);
     for (int y = 0; y < height && rc == G5_SUCCESS; y++) {
         rc = g5_encode_encodeLine(&g5enc, buffer);
-        buffer += (width / 8);
+        buffer += ((width + 7) / 8);  // the encoder reads (xsize + 7) >> 3 bytes per line
         if (rc != G5_SUCCESS) break;
     }
     if (rc == G5_ENCODE_COMPLETE) {
@@ -308,7 +308,9 @@ void spr2buffer(TFT_eSprite &spr, String &fileout, imgParam &imageParams) {
         case 1:
         case 2: {
             long bufw = spr.width(), bufh = spr.height();
-            size_t buffer_size = ((bufw * bufh) + 7) / 8;  // round up: not all dimensions are multiples of 8
+            // one bit per pixel per plane, rows padded to whole bytes: a width that is not a
+            // multiple of 8 leaves the tail bits of each row's last byte unused (see quantizeImage)
+            size_t buffer_size = (size_t)((bufw + 7) / 8) * bufh;
             // black and red plane next to each other, filled in one pass; with too little memory, the red
             // plane is made afterwards in the same buffer (a second conversion pass)
 #ifdef BOARD_HAS_PSRAM

@@ -3,6 +3,7 @@
 #include <FS.h>
 
 #include "system.h"
+#include "tag_db.h"
 #include "uploadinfo.h"
 
 #define SPIFFS_MAXLENGTH_FILEPATH 32
@@ -191,6 +192,9 @@ void SPIFFSEditor::handleUpload(AsyncWebServerRequest *request, const String &fi
     flushUploadInfo(uploadInfo);
     const bool error = uploadInfo->error;
     if (error) logLine("Failed to write " + String(uploadInfo->filename));
+    // a new tagtype definition replaces the one getHwType() has cached, as in /littlefs_put:
+    // without this the AP keeps drawing in the old size while the web UI already reads the new one
+    if (!error && strncmp(uploadInfo->filename, "/tagtypes/", 10) == 0) forgetHwType(strtol(uploadInfo->filename + 10, nullptr, 16));
     request->_tempObject = nullptr;
     free(uploadInfo);
     if (error) request->send(507, "text/plain", "Error. Disk full?");

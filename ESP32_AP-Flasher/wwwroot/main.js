@@ -1417,8 +1417,14 @@ function processQueue() {
 		});
 }
 
+// The size the planes of the image last unpacked were packed at, from the six byte header the AP
+// writes in front of a compressed image (null when the image has none). It can differ from the
+// tag type's size, because an image keeps the size it was made with until the tag is redrawn.
+var imageHeader = null;
+
 function drawCanvas(buffer, canvas, hwtype, tagmac) {
 	data = new Uint8ClampedArray(buffer);
+	imageHeader = null;
 	if (data.length > 0 && tagTypes[hwtype].zlib > 0 && $('#tag' + tagmac).dataset.ver >= tagTypes[hwtype].zlib) {
 		data = processZlib(data);
 	}
@@ -1428,6 +1434,7 @@ function drawCanvas(buffer, canvas, hwtype, tagmac) {
 		let bufh = (data[4] << 8) | data[3];
 		if ((bufw == tagTypes[hwtype].width || bufw == tagTypes[hwtype].height) && (bufh == tagTypes[hwtype].width || bufh == tagTypes[hwtype].height) && (data[5] <= 3)) {
 			// valid header for g5 compression
+			imageHeader = { w: bufw, h: bufh };
 			if (data[5] == 2) bufh *= 2;
 			data = processG5(data.subarray(headerSize), bufw, bufh);
 		}
@@ -1444,7 +1451,7 @@ function drawCanvas(buffer, canvas, hwtype, tagmac) {
 
 	if (tagTypes[hwtype].bpp == 16) {
 		const is16Bit = data.length == tagTypes[hwtype].width * tagTypes[hwtype].height * 2;
-		for (let i = 0; i < min(tagTypes[hwtype].width * tagTypes[hwtype].height, data.length); i++) {
+		for (let i = 0; i < Math.min(tagTypes[hwtype].width * tagTypes[hwtype].height, data.length); i++) {
 			const dataIndex = is16Bit ? i * 2 : i;
 			const rgb = is16Bit ? (data[dataIndex] << 8) | data[dataIndex + 1] : data[dataIndex];
 
@@ -1474,17 +1481,30 @@ function drawCanvas(buffer, canvas, hwtype, tagmac) {
 		}
 	} else {
 
-		const offsetRed = (data.length >= (canvas.width * canvas.height / 8) * 2) ? canvas.width * canvas.height / 8 : 0;
+		// bit planes, one bit per pixel per plane, every row starting on a byte boundary: a width
+		// that is not a multiple of 8 leaves the tail bits of each row's last byte unused. The AP
+		// packs them that way, and so does the G5 decoder above. The row length comes from the
+		// image's own header where it has one: an image made before its tag type file was edited
+		// still has the old one, and reading it with the new one shears the image and puts the
+		// second plane out of reach (the preview would be black and white).
+		const planeWidth = imageHeader?.w || canvas.width;
+		const planeHeight = imageHeader?.h || canvas.height;
+		const rowBytes = (planeWidth + 7) >> 3;
+		const planeSize = rowBytes * planeHeight;
+		const offsetRed = (data.length >= planeSize * 2) ? planeSize : 0;
 		let pixelValue = 0;
 		const colorTable = tagTypes[hwtype].colortable;
-		for (let i = 0; i < data.length; i++) {
-			for (let j = 0; j < 8; j++) {
-				const pixelIndex = i * 8 + j;
+		for (let y = 0; y < Math.min(canvas.height, planeHeight); y++) {
+			for (let x = 0; x < Math.min(canvas.width, planeWidth); x++) {
+				const i = y * rowBytes + (x >> 3);
+				if (i >= data.length) break;
+				const bit = 1 << (7 - (x & 7));
 				if (offsetRed) {
-					pixelValue = ((data[i] & (1 << (7 - j))) ? 1 : 0) | (((data[i + offsetRed] & (1 << (7 - j))) ? 1 : 0) << 1);
+					pixelValue = ((data[i] & bit) ? 1 : 0) | (((data[i + offsetRed] & bit) ? 1 : 0) << 1);
 				} else {
-					pixelValue = ((data[i] & (1 << (7 - j))) ? 1 : 0);
+					pixelValue = ((data[i] & bit) ? 1 : 0);
 				}
+				const pixelIndex = y * canvas.width + x;
 				imageData.data[pixelIndex * 4] = colorTable[pixelValue][0];
 				imageData.data[pixelIndex * 4 + 1] = colorTable[pixelValue][1];
 				imageData.data[pixelIndex * 4 + 2] = colorTable[pixelValue][2];
@@ -1503,6 +1523,7 @@ function processZlib(data) {
 		// to constrain window size for testing:
 		// const inflatedBuffer = pako.inflate(subBuffer, { windowBits: 12 });
 		const headerSize = inflatedBuffer[0];
+		if (headerSize == 6) imageHeader = { w: inflatedBuffer[1] | inflatedBuffer[2] << 8, h: inflatedBuffer[3] | inflatedBuffer[4] << 8 };
 		return inflatedBuffer.subarray(headerSize);
 	} catch (err) {
 		console.log('zlib: ' + err);

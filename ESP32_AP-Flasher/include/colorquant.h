@@ -109,6 +109,12 @@ template <typename ReadPixel>
 bool quantizeImage(const QuantParams &p, ReadPixel readPixel, uint8_t *plane0, uint8_t *plane1) {
     using namespace colorquant;
     const long bufw = p.bufw, bufh = p.bufh;
+    // Bit planes: every row starts on a byte boundary, so a width that is not a multiple of 8
+    // leaves the last bits of a row's final byte unused. That is the layout the tags read (their
+    // drivers walk a plane in rows of effectiveXRes / 8 bytes), the one the G5 encoder expects
+    // ((xsize + 7) >> 3 bytes per line), and the one the web preview decodes. Packing the rows
+    // back to back instead would let them walk into each other: a sheared, corrupted image.
+    const long rowBytes = (bufw + 7) / 8;
     bool hasRed = false;
 
     bool coloured[256];
@@ -233,7 +239,7 @@ bool quantizeImage(const QuantParams &p, ReadPixel readPixel, uint8_t *plane0, u
                 if (p.bpp == p.packedTwoBit && best >= 2) hasRed = true;
             } else {
                 const uint8_t mask = 1 << (7 - (x % 8));
-                const uint32_t byteIndex = (y * bufw + x) / 8;
+                const uint32_t byteIndex = y * rowBytes + x / 8;
                 if (best >= 2) hasRed = true;
                 if (plane0 && (best == 1 || best == 3)) plane0[byteIndex] |= mask;
                 if (plane1 && (best == 2 || best == 3)) plane1[byteIndex] |= mask;
