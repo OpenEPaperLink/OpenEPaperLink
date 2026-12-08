@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../../oepl-radio-v2.h"
 #include "language.h"
 #include "radiotransport.h"
 #include "storage.h"
@@ -409,6 +410,9 @@ void initAPconfig() {
 #ifdef BLE_ONLY
         config.ble = true;
 #endif
+    const int8_t radioPower = APconfig["radiopower"] | int8_t{V2_TX_POWER_DEFAULT_DBM};
+    config.radioPower = radioPower >= V2_TX_POWER_MIN_H2_DBM && radioPower <= V2_TX_POWER_MAX_DBM
+                            ? radioPower : V2_TX_POWER_DEFAULT_DBM;
     // default wifi power 8.5 dbM
     // see https://github.com/espressif/arduino-esp32/blob/master/libraries/WiFi/src/WiFiGeneric.h#L111
     config.wifiPower = APconfig["wifipower"].is<uint8_t>() ? APconfig["wifipower"] : 34;
@@ -440,6 +444,7 @@ void saveAPconfig() {
     APconfig["preview"] = config.preview;
     APconfig["nightlyreboot"] = config.nightlyreboot;
     APconfig["lock"] = config.lock;
+    APconfig["radiopower"] = config.radioPower;
     APconfig["wifipower"] = config.wifiPower;
     APconfig["timezone"] = config.timeZone;
     APconfig["sleeptime1"] = config.sleepTime1;

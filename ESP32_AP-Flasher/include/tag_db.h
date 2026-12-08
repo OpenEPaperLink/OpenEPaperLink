@@ -119,6 +119,7 @@ struct Config {
     uint8_t preview;
     uint8_t nightlyreboot;
     uint8_t lock;
+    int8_t radioPower;
     uint8_t wifiPower;
     char timeZone[52];
     uint8_t sleepTime1;

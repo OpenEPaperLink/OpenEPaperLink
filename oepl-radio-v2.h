@@ -93,6 +93,7 @@ enum v2NakCode {  // values for v2Nak.code
 #define V2_CAP_RESERVED_BAUD (1 << 4)  // reserved: 2 Mbaud only
 #define V2_CAP_LOG (1 << 5)
 #define V2_CAP_ALLOW_LIST (1 << 6)  // ALLOW_* and the lock bits in SET_CONFIG
+#define V2_CAP_TX_POWER (1 << 7)    // working SET_CONFIG power and optional STATUS tail
 
 #define V2_RADIO_24GHZ 0
 #define V2_RADIO_SUBGHZ 1
@@ -109,6 +110,11 @@ struct v2Hello {
 
 #define V2_CFG_UNCHANGED_U8 0xFF
 #define V2_CFG_UNCHANGED_POWER 0x7F
+#define V2_TX_POWER_MIN_C6_DBM (-15)
+#define V2_TX_POWER_MIN_H2_DBM (-24)
+#define V2_TX_POWER_MAX_DBM 20
+#define V2_TX_POWER_DEFAULT_DBM 9
+#define V2_TX_POWER_STEP_DB 3
 #define V2_CFG_LOG_FRAMES 0x01
 // Bits 1-2: the tag inventory lock (the AP's "Lock tag inventory" setting). Locked, the radio answers
 // only the tags on its allow-list (ALLOW_*); learning, also a full check-in of a tag that just booted.
@@ -186,7 +192,7 @@ struct v2Status {
     uint32_t uptimeMs;
     uint8_t channel;
     uint8_t subghzChannel;  // V2_NO_SUBGHZ_CHANNEL without a sub-GHz radio
-    int8_t txPowerDbm;
+    int8_t txPowerDbm;       // requested setting, retained for older peers
     uint8_t lastResetReason;  // esp_reset_reason_t on the C6/H2
     uint16_t pending;         // entries with data
     uint16_t pendingIdle;     // entries without data, idle requests
@@ -199,6 +205,19 @@ struct v2Status {
     uint16_t retransmits;
     uint8_t eventsQueued;
 } __attribute__((packed));
+
+// Appended to STATUS only when HELLO requests V2_CAP_TX_POWER.
+struct v2StatusTxPower {
+    int8_t effectiveDbm;    // nominal driver step for the current channel
+    int8_t minDbm;          // lowest step on this radio
+} __attribute__((packed));
+
+// ESP-IDF 5.5.5 selects the greatest table entry at or below the requested power.
+static inline int8_t v2TxPowerStepDbm(int8_t requestedDbm, int8_t minDbm) {
+    if (requestedDbm >= V2_TX_POWER_MAX_DBM) return V2_TX_POWER_MAX_DBM;
+    if (requestedDbm <= minDbm) return minDbm;
+    return minDbm + (requestedDbm - minDbm) / V2_TX_POWER_STEP_DB * V2_TX_POWER_STEP_DB;
+}
 
 #define V2_CHECKIN_FULL 0
 #define V2_CHECKIN_SHORT 1

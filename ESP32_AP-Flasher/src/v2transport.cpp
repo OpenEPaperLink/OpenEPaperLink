@@ -206,7 +206,8 @@ bool V2Transport::start() {
     allowListReady = false;
     allowListFull = false;
 
-    struct v2Hello hello = {V2_PROTO_MAJOR, V2_PROTO_MINOR, V2_CAP_FRAMING | V2_CAP_SUBGHZ | V2_CAP_TAG_RETURN_DATA | V2_CAP_ALLOW_LIST};
+    struct v2Hello hello = {V2_PROTO_MAJOR, V2_PROTO_MINOR,
+                           V2_CAP_FRAMING | V2_CAP_SUBGHZ | V2_CAP_TAG_RETURN_DATA | V2_CAP_ALLOW_LIST | V2_CAP_TX_POWER};
     uint8_t respType = 0, resp[48], respLen = 0;
     txStart();
     bool ok = false;
@@ -403,7 +404,7 @@ bool V2Transport::setChannelPower(struct espSetChannelPower* scp) {
     sc.subghzChannel = V2_CFG_UNCHANGED_U8;
     sc.subghzSpeed = V2_CFG_UNCHANGED_U8;
 #endif
-    sc.txPowerDbm = (int8_t)scp->power;
+    sc.txPowerDbm = radioSupportsTxPower() ? static_cast<int8_t>(scp->power) : V2_CFG_UNCHANGED_POWER;
     sc.flags = allowListReady ? (config.lock << V2_CFG_LOCK_SHIFT) & V2_CFG_LOCK_MASK : 0;
     sc.ledBrightness = config.led;  // the radio's activity LEDs follow the AP's LED setting
     txStart();
@@ -503,6 +504,14 @@ void V2Transport::applyStatus(const uint8_t* payload, size_t len) {
     memcpy(&st, payload, sizeof(st));
     apInfo.channel = st.channel;
     apInfo.power = (uint8_t)st.txPowerDbm;
+    if ((apInfo.caps & V2_CAP_TX_POWER) && len >= sizeof(st) + sizeof(struct v2StatusTxPower)) {
+        struct v2StatusTxPower power;
+        memcpy(&power, payload + sizeof(st), sizeof(power));
+        if (power.minDbm == V2_TX_POWER_MIN_C6_DBM || power.minDbm == V2_TX_POWER_MIN_H2_DBM) {
+            apInfo.radioPowerEffectiveDbm = power.effectiveDbm;
+            apInfo.radioPowerMinDbm = power.minDbm;
+        }
+    }
     apInfo.pendingBuffer = st.pending > 255 ? 255 : st.pending;
     apInfo.nop = st.pendingIdle > 255 ? 255 : st.pendingIdle;
     cacheFreeKb = (int32_t)cacheKb - st.cacheUsedKb;

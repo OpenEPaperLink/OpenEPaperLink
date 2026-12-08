@@ -22,6 +22,8 @@ struct APInfoS {
     uint8_t pendingBuffer;
     uint8_t nop;
     uint16_t caps = 0;  // protocol v2 capabilities (CAP> in the NFO? answer, HELLO_REPLY)
+    int8_t radioPowerMinDbm = 0;  // zero until the radio reports the optional STATUS fields
+    int8_t radioPowerEffectiveDbm = 0;
 #ifdef HAS_SUBGHZ
     bool hasSubGhz = false;
     uint8_t SubGhzChannel;
@@ -57,6 +59,7 @@ bool sendDataAvail(struct pendingData* pending);
 bool sendPing();
 void APEnterEarlyReset();
 bool sendChannelPower(struct espSetChannelPower* scp);
+bool radioSupportsTxPower();
 void rxSerialTask2(void* parameter);
 void APTagReset();
 bool bringAPOnline(uint8_t newState = AP_STATE_ONLINE);
