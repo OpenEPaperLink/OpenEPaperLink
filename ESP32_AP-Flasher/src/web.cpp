@@ -32,6 +32,9 @@
 #include "tag_db.h"
 #include "udp.h"
 #include "wifimanager.h"
+#ifdef HAS_TFT
+#include "ips_display.h"
+#endif
 #include <sys/time.h>
 
 #ifdef HAS_EXT_FLASHER
@@ -649,6 +652,25 @@ void init_web() {
         response->print("\"hasBLE\": \"0\", ");
 #endif
 
+#ifdef HAS_NO_STATUS_LED
+        /* Only for boards known to have no LED at all. The LED setting also dims the radio's
+           activity LEDs, and the radio does not report whether it has any, so a board without
+           an LED on the S3 is no proof by itself. */
+        response->print("\"hasLED\": \"0\", ");
+#else
+        response->print("\"hasLED\": \"1\", ");
+#endif
+#if defined HAS_LILYGO_TPANEL || defined HAS_4inch_TPANEL
+        /* only the RGB panels can rotate; TFT_eSPI boards keep their fixed orientation */
+        response->print("\"hasTFTRotation\": \"1\", ");
+#else
+        response->print("\"hasTFTRotation\": \"0\", ");
+#endif
+#if defined HAS_GT911_TOUCH || defined HAS_CST3240_TOUCH
+        response->print("\"hasTouch\": \"1\", ");
+#else
+        response->print("\"hasTouch\": \"0\", ");
+#endif
 #ifdef HAS_SUBGHZ
         response->print("\"hasSubGhz\": \"" + String(apInfo.hasSubGhz) + "\",");
 #else
@@ -701,6 +723,17 @@ void init_web() {
         if (request->hasParam("tft", true)) {
             config.tft = static_cast<uint8_t>(request->getParam("tft", true)->value().toInt());
             updateBrightnessFromConfig();
+        }
+        if (request->hasParam("tftrotation", true)) {
+            uint8_t rotation = static_cast<uint8_t>(request->getParam("tftrotation", true)->value().toInt()) & 3;
+            bool changed = rotation != config.tftrotation;
+            config.tftrotation = rotation;
+#ifdef HAS_TFT
+            if (changed) tftApplyRotation();
+#endif
+        }
+        if (request->hasParam("touchzones", true)) {
+            config.touchzones = static_cast<uint8_t>(request->getParam("touchzones", true)->value().toInt());
         }
         if (request->hasParam("language", true)) {
             config.language = static_cast<uint8_t>(request->getParam("language", true)->value().toInt());
