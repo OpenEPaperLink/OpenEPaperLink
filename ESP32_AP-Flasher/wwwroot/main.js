@@ -46,12 +46,28 @@ let socket;
 let finishedInitialLoading = false;
 let getTagtypeBusy = false;
 
+function updateRadioPower(data) {
+	const radioPower = $('#apcfgradiopower');
+	const powerSteps = data.radiopowersteps ?? [];
+	radioPower.disabled = powerSteps.length === 0;
+	$('#apcfgradiopowerrow').hidden = radioPower.disabled;
+	if (!radioPower.disabled) {
+		const defaultPower = powerSteps.filter(power => power <= data.radiopowerdefault).pop();
+		const requestedPower = data.radiopower ?? defaultPower;
+		const selectedPower = powerSteps.filter(power => power <= requestedPower).pop() ?? powerSteps[0];
+		radioPower.replaceChildren(...powerSteps.map(power =>
+			new Option(`${power} dBm${power === defaultPower ? ' (default)' : ''}`, power)));
+		radioPower.value = selectedPower;
+	}
+}
+
 const loadConfig = new Event("loadConfig");
 window.addEventListener("loadConfig", function () {
 	fetch("get_ap_config")
 		.then(response => response.json())
 		.then(data => {
 			apConfig = data;
+			updateRadioPower(data);
 
 			if (data.alias) {
 				$(".logo").innerHTML = data.alias;
@@ -965,6 +981,7 @@ document.addEventListener("loadTab", function (event) {
 						apConfig = data;
 						$('#apcfgalias').value = data.alias;
 						$('#apcfgchid').value = data.channel;
+						updateRadioPower(data);
 						$('#apcfgsubgigchid').value = data.subghzchannel;
 						$('#apcfgsubgigspeed').value = data.subghzspeed ?? 0;
 						$('#apcfgble').value = data.ble;
@@ -1002,8 +1019,14 @@ document.addEventListener("loadTab", function (event) {
 });
 
 $('#apcfgsave').onclick = function () {
+	$('#apcfgmsg').textContent = '';
 	let formData = new FormData();
 	formData.append("alias", $('#apcfgalias').value);
+	const radioPower = $('#apcfgradiopower');
+	if (!radioPower.disabled) {
+		if (!radioPower.reportValidity()) return;
+		formData.append("radiopower", radioPower.value);
+	}
 	formData.append("channel", $('#apcfgchid').value);
 	formData.append("subghzchannel", $('#apcfgsubgigchid').value);
 	formData.append("subghzspeed", $('#apcfgsubgigspeed').value);
@@ -1026,7 +1049,11 @@ $('#apcfgsave').onclick = function () {
 		method: "POST",
 		body: formData
 	})
-		.then(response => response.text())
+		.then(async response => {
+			const message = await response.text();
+			if (!response.ok) throw new Error(message || response.statusText);
+			return message;
+		})
 		.then(data => {
 			showMessage(data);
 			window.dispatchEvent(loadConfig);

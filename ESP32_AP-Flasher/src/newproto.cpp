@@ -975,6 +975,8 @@ extern int16_t radioLock;
 void setAPchannel() {
     // v2 radios dim their LEDs along, and apply the tag inventory lock
     bool bSendRadioLayer = config.led != radioLedBrightness || config.lock != radioLock;
+    bSendRadioLayer |= radioSupportsTxPower() &&
+                       apInfo.power != static_cast<uint8_t>(std::max(config.radioPower, apInfo.radioPowerMinDbm));
     struct espSetChannelPower tmp;
     if (config.channel == 0) {
         // trigger channel autoselect

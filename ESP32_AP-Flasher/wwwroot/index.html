@@ -6,7 +6,7 @@
 	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=0" />
 
 	<title>Open EPaper Link Access Point</title>
-	<script src="main.js?2.93" defer></script>
+	<script src="main.js?2.93-radio-power-select" defer></script>
 	<script src="g5decoder.js?2.93"></script>
 	<link rel="stylesheet" href="main.css?2.93" type="text/css" />
 	<!--<link rel="icon" type="image/vnd.icon" href="favicon.ico">-->
@@ -294,6 +294,10 @@ options:
 						<option value="26">26</option>
 						<option value="27">27</option>
 					</select>
+				</p>
+				<p id="apcfgradiopowerrow" hidden>
+					<label for="apcfgradiopower">IEEE 802.15.4 transmit power (dBm)</label>
+					<select id="apcfgradiopower" disabled required></select>
 				</p>
 				<p title="Enable SubGhz support and select channel. This requires an AP that has an optional CC1101 SubGhz radio module attached.">
 					<label for="apcfgsubgigchid">SubGhz channel</label>
