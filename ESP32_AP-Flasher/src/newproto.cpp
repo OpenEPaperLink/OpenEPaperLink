@@ -568,6 +568,7 @@ void processXferComplete(struct espXferComplete* xfc, bool local) {
     uint8_t md5bytes[16];
     bool haveMd5 = false;  // false for a repeated xfer complete, when the item is no longer queued
     bool wasDeepSleepCmd = false;
+    bool wasCommand = false;  // a command's dataVer holds its payload (e.g. the LED pattern), not an image hash
     if (local) setAnnounced(xfc->src, nullptr);  // the radio cleared its slot for this tag
     PendingItem* queueItem = getQueueItem(xfc->src);
     if (local && queueItem != nullptr && !offeredMatches(xfc->src, queueItem->pendingdata.availdatainfo.dataVer)) {
@@ -583,6 +584,7 @@ void processXferComplete(struct espXferComplete* xfc, bool local) {
         // going to sleep. Flag it so we can mark the tag "in deep sleep" below;
         // this is deterministic, unlike the check-in based sentinel in
         // processDataReq which the delivering check-in can race and reset.
+        wasCommand = queueItem->pendingdata.availdatainfo.dataType == DATATYPE_COMMAND_DATA;
         if (queueItem->pendingdata.availdatainfo.dataType == DATATYPE_COMMAND_DATA &&
             queueItem->pendingdata.availdatainfo.dataTypeArgument == CMD_DO_DEEPSLEEP) {
             wasDeepSleepCmd = true;
@@ -611,7 +613,8 @@ void processXferComplete(struct espXferComplete* xfc, bool local) {
     tagRecord* taginfo = tagRecord::findByMAC(xfc->src);
     if (taginfo != nullptr) {
         clearPending(taginfo);
-        if (haveMd5) memcpy(taginfo->md5, md5bytes, sizeof(md5bytes));
+        // A command leaves the display's image as it was, so it keeps the hash of that image.
+        if (haveMd5 && !wasCommand) memcpy(taginfo->md5, md5bytes, sizeof(md5bytes));
         taginfo->updateCount++;
         taginfo->updateLast = now;
         taginfo->pendingCount = countQueueItem(xfc->src);

@@ -738,4 +738,16 @@ bool get_ATC_BLE_OEPL_command(uint8_t address[8], uint8_t* frame, uint8_t* frame
     return true;
 }
 
+int get_Gicisky_command(uint8_t address[8], uint8_t* pattern) {
+    PendingItem* queueItem = getQueueItem(address, 0);
+    if (queueItem == nullptr) return -1;
+    struct AvailDataInfo* adi = &queueItem->pendingdata.availdatainfo;
+    if (adi->dataType != DATATYPE_COMMAND_DATA) return -1;  // an image, let the upload path handle it
+    if (adi->dataTypeArgument != CMD_DO_LEDFLASH) return 0;
+    // The 12 LED-pattern bytes are stored in dataVer (8) + dataSize (4).
+    memcpy(pattern, &adi->dataVer, 8);
+    memcpy(pattern + 8, &adi->dataSize, 4);
+    return 1;
+}
+
 #endif
