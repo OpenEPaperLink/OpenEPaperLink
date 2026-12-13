@@ -153,6 +153,11 @@ void setup() {
 
     updateLanguageFromConfig();
     updateBrightnessFromConfig();
+#ifdef HAS_TFT
+    // the display starts before the config is loaded, so it gets its rotation only now
+    extern void tftApplyRotation(bool redraw);
+    tftApplyRotation(false);
+#endif
 
     config.runStatus = RUNSTATUS_INIT;
     init_web();
