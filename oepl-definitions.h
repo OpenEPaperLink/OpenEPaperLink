@@ -125,6 +125,7 @@
 // the extra bytes are there, without having to guess from the length, and an
 // old one cannot trip over.
 #define CAPABILITY_ADV_EXTENDED 0x0200
+#define CAPABILITY_HAS_HUMIDITY 0x0400
 
 #define DATATYPE_NOUPDATE 0
 #define DATATYPE_IMG_BMP 2			// ** deprecated
