@@ -186,6 +186,40 @@ Arduino_RGB_Display* gfx = new Arduino_RGB_Display(
     LCD_WIDTH /* width */, LCD_HEIGHT /* height */, rgbpanel, 0 /* rotation */, true /* auto_flush */,
     bus, -1 /* RST */, st7701_type9_init_operations_lilygo, sizeof(st7701_type9_init_operations_lilygo));
 
+// Keep the RGB framebuffer running so images received in sleep are ready on wake.
+// Only the display loop drives the panel, never the web or LED tasks.
+static void updatePanelBrightness(uint8_t brightness) {
+    enum class State { On, Sleeping, Waking };
+    static State state = State::On;
+    static uint8_t applied = 0;
+    static uint32_t lastSleepCommand = millis();
+
+    if (state == State::On && brightness && brightness == applied) return;
+    if (state == State::Sleeping && !brightness) return;
+
+    // ST7701S SLPIN/SLPOUT take 120 ms. Recheck the latest request on the next
+    // loop instead of holding the display lock or delaying other AP work.
+    if (millis() - lastSleepCommand < 120) return;
+    TFTLock lock;
+    if (!brightness) {
+        ledcSet(1, 0);
+        applied = 0;
+        bus->sendCommand(0x28);  // display off
+        bus->sendCommand(0x10);  // sleep in
+        state = State::Sleeping;
+        lastSleepCommand = millis();
+    } else if (state == State::Sleeping) {
+        bus->sendCommand(0x11);  // sleep out
+        state = State::Waking;
+        lastSleepCommand = millis();
+    } else {
+        if (state == State::Waking) bus->sendCommand(0x29);  // display on
+        state = State::On;
+        ledcSet(1, brightness);
+        applied = brightness;
+    }
+}
+
 #else
 static const uint8_t st7701_4848S040_init[] = {
     BEGIN_WRITE,
@@ -541,42 +575,6 @@ void yellow_ap_touch_task(void* parameter) {
         vTaskDelay(20 / portTICK_PERIOD_MS);
     }
 }
-
-#ifdef HAS_LILYGO_TPANEL
-// Keep the RGB framebuffer running so images received in sleep are ready on wake.
-// Only the display loop drives the panel, never the web or LED tasks.
-static void updatePanelBrightness(uint8_t brightness) {
-    enum class State { On, Sleeping, Waking };
-    static State state = State::On;
-    static uint8_t applied = 0;
-    static uint32_t lastSleepCommand = millis();
-
-    if (state == State::On && brightness && brightness == applied) return;
-    if (state == State::Sleeping && !brightness) return;
-
-    // ST7701S SLPIN/SLPOUT take 120 ms. Recheck the latest request on the next
-    // loop instead of holding the display lock or delaying other AP work.
-    if (millis() - lastSleepCommand < 120) return;
-    TFTLock lock;
-    if (!brightness) {
-        ledcSet(1, 0);
-        applied = 0;
-        bus->sendCommand(0x28);  // display off
-        bus->sendCommand(0x10);  // sleep in
-        state = State::Sleeping;
-        lastSleepCommand = millis();
-    } else if (state == State::Sleeping) {
-        bus->sendCommand(0x11);  // sleep out
-        state = State::Waking;
-        lastSleepCommand = millis();
-    } else {
-        if (state == State::Waking) bus->sendCommand(0x29);  // display on
-        state = State::On;
-        ledcSet(1, brightness);
-        applied = brightness;
-    }
-}
-#endif
 
 void yellow_ap_display_loop(void) {
 #ifdef HAS_LILYGO_TPANEL
