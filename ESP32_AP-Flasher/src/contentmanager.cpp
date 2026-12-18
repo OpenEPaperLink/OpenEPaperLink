@@ -156,6 +156,56 @@ void checkVars() {
                             tag->nextupdate = 0;
                         }
                     }
+                    // Tag variables are read from the tag record while the image is
+                    // drawn and never enter varDB, so the loop above cannot see them
+                    // change. Look at what this template would show right now.
+                    uint32_t varsHash = 2166136261u;
+                    bool sawTagVar = false;
+                    {
+                        RenderTagScope scope(tag);
+                        const char *p = contentPtr;
+                        while ((p = strchr(p, '{')) != nullptr) {
+                            const char *close = strchr(p, '}');
+                            if (close == nullptr) break;
+                            const std::string name(p + 1, close - p - 1);
+                            p = close + 1;
+                            const size_t dot = name.find('.');
+                            if (dot == std::string::npos || dot + 1 >= name.size()) continue;
+                            std::string field = name.substr(dot + 1);
+                            if (name.compare(0, dot, "own") == 0) {
+                                // Custom tag data is stored under the real MAC, so
+                                // "own." hides the key the loop above searches for.
+                                char hexmac[17];
+                                mac2hex(tag->mac, hexmac);
+                                const auto var = varDB.find(std::string(hexmac) + "." + field);
+                                if (var != varDB.end() && var->second.changed) {
+                                    Serial.println("updating " + jsonfile + " because of var " + name.c_str());
+                                    tag->nextupdate = 0;
+                                }
+                            }
+                            for (char &c : field) c = tolower(c);
+                            // Only readings that are worth a refresh of their own.
+                            // Battery, rssi and lqi move on nearly every check-in;
+                            // redrawing for those costs more battery than the number
+                            // is worth. Give such a template an interval instead.
+                            if (field != "temperature" && field != "humidity" && field != "alias") continue;
+                            String value;
+                            if (getTagVar(name, value)) {
+                                sawTagVar = true;
+                                for (const char *c = value.c_str(); *c != 0; c++) {
+                                    varsHash = (varsHash ^ (uint8_t)*c) * 16777619u;
+                                }
+                            }
+                        }
+                    }
+                    if (sawTagVar) {
+                        if (varsHash == 0) varsHash = 1;  // 0 means "not looked at yet"
+                        if (tag->tagVarsHash != 0 && tag->tagVarsHash != varsHash) {
+                            Serial.println("updating " + jsonfile + " because a tag variable changed");
+                            tag->nextupdate = 0;
+                        }
+                        tag->tagVarsHash = varsHash;
+                    }
                 }
                 file.close();
             }
@@ -626,7 +676,10 @@ void drawNew(const uint8_t mac[8], tagRecord *&taginfo) {
                     } else {
                         wsErr("error opening file " + configFilename);
                     }
-                    taginfo->nextupdate = 3216153600;
+                    // A local template has nothing to fetch, so it used to be drawn
+                    // once and never again: only a changed variable brought it back.
+                    // An interval the user did set is a request to redraw on it.
+                    taginfo->nextupdate = (cfgobj["interval"].as<int>() != 0) ? now + interval : 3216153600;
                 }
             } else {
                 const int httpcode = getJsonTemplateUrl(filename, cfgobj["url"], (time_t)cfgobj["#fetched"], String(hexmac), taginfo, imageParams);
