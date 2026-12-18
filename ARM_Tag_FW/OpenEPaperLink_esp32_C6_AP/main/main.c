@@ -131,7 +131,13 @@ static int16_t burstLateMs = 0;
 uint8_t curSubGhzChannel;
 uint8_t curSubGhzSpeed = V2_SUBGHZ_SPEED_250K;
 uint8_t curChannel = 25;
-uint8_t curPower   = 10;
+int8_t curPower    = V2_TX_POWER_DEFAULT_DBM;
+#ifdef CONFIG_IDF_TARGET_ESP32H2
+static const int8_t radioPowerMinDbm = V2_TX_POWER_MIN_H2_DBM;
+#else
+static const int8_t radioPowerMinDbm = V2_TX_POWER_MIN_C6_DBM;
+#endif
+static bool peerSupportsTxPower = false;
 
 uint8_t curPendingData = 0;
 uint8_t curNoUpdate    = 0;
@@ -310,7 +316,8 @@ void countSlots() {
 
 // capabilities, for CAP> and HELLO_REPLY
 static uint16_t radioCaps() {
-    uint16_t caps = V2_CAP_FRAMING | V2_CAP_BLOCK_CACHE | V2_CAP_TAG_RETURN_DATA | V2_CAP_ALLOW_LIST;
+    uint16_t caps = V2_CAP_FRAMING | V2_CAP_BLOCK_CACHE | V2_CAP_TAG_RETURN_DATA | V2_CAP_ALLOW_LIST |
+                    V2_CAP_TX_POWER;
 #ifdef CONFIG_OEPL_SUBGIG_SUPPORT
     if (curSubGhzChannel != NO_SUBGHZ_CHANNEL) caps |= V2_CAP_SUBGHZ;
 #endif
@@ -335,7 +342,7 @@ void espNotifyAPInfo() {
 #ifdef CONFIG_OEPL_SUBGIG_SUPPORT
     pr("SCH>%03d",curSubGhzChannel);
 #endif
-    pr("ZPW>%02X", curPower);
+    pr("ZPW>%02X", (unsigned int)(uint8_t)curPower);
     countSlots();
     pr("PEN>%02X", curPendingData);
     pr("NOP>%02X", curNoUpdate);
@@ -374,6 +381,7 @@ static bool processAscii(uint8_t lastchar) {
         delay(V2_SWITCH_DELAY_MS);
         uart_switch_speed(V2_BAUD);
         uartFlushInput();
+        peerSupportsTxPower = false;
         v2Start();
         ESP_LOGW(TAG, "protocol v2");
         return true;
@@ -394,7 +402,7 @@ static void fillStatus(struct v2Reply *reply) {
     st.uptimeMs        = getMillis();
     st.channel         = curChannel;
     st.subghzChannel   = subGhzChannelForS3();
-    st.txPowerDbm      = (int8_t) curPower;
+    st.txPowerDbm      = curPower;
     st.lastResetReason = (uint8_t) esp_reset_reason();
     countSlots();
     st.pending             = curPendingData;
@@ -411,6 +419,14 @@ static void fillStatus(struct v2Reply *reply) {
     reply->type            = V2_STATUS;
     reply->len             = sizeof(st);
     memcpy(reply->data, &st, sizeof(st));
+    if (peerSupportsTxPower) {
+        const struct v2StatusTxPower power = {
+            .effectiveDbm = v2TxPowerStepDbm(esp_ieee802154_get_txpower(), radioPowerMinDbm),
+            .minDbm = radioPowerMinDbm,
+        };
+        memcpy(reply->data + reply->len, &power, sizeof(power));
+        reply->len += sizeof(power);
+    }
 }
 
 static void fillHelloReply(struct v2Reply *reply) {
@@ -430,6 +446,13 @@ static void fillHelloReply(struct v2Reply *reply) {
 }
 
 static void setConfig(const struct v2SetConfig *sc, size_t len, struct v2Reply *reply) {
+    // Older S3 firmware sends a fixed 10 dBm even though it has no power setting.
+    const bool setTxPower = peerSupportsTxPower && sc->txPowerDbm != V2_CFG_UNCHANGED_POWER;
+    if (setTxPower &&
+        (sc->txPowerDbm < radioPowerMinDbm || sc->txPowerDbm > V2_TX_POWER_MAX_DBM)) {
+        nak(reply, V2_NAK_INVALID_PARAM);
+        return;
+    }
     if (sc->channel != V2_CFG_UNCHANGED_U8) {
         bool valid = false;
         for (uint8_t c = 0; c < sizeof(channelList); c++) {
@@ -465,8 +488,8 @@ static void setConfig(const struct v2SetConfig *sc, size_t len, struct v2Reply *
         curChannel = sc->channel;
     }
     led_set_brightness(sc->ledBrightness);
-    if (sc->txPowerDbm != V2_CFG_UNCHANGED_POWER) {
-        curPower = (uint8_t) sc->txPowerDbm;
+    if (setTxPower) {
+        curPower = sc->txPowerDbm;
         radioSetTxPower(curPower);
     }
     lockMode = (sc->flags & V2_CFG_LOCK_MASK) >> V2_CFG_LOCK_SHIFT;
@@ -519,6 +542,7 @@ void v2HandleRequest(uint8_t type, const uint8_t *payload, size_t len, struct v2
             } else if (((const struct v2Hello *) payload)->protoMajor != V2_PROTO_MAJOR) {
                 nak(reply, V2_NAK_INVALID_PARAM);
             } else {
+                peerSupportsTxPower = (((const struct v2Hello *) payload)->wantedCaps & V2_CAP_TX_POWER) != 0;
                 fillHelloReply(reply);
             }
             break;
@@ -916,7 +940,7 @@ void app_main(void) {
     // clear the array with pending information
     memset(pendingDataArr, 0, sizeof(pendingDataArr));
 
-    radio_init(curChannel);
+    radio_init(curChannel, curPower);
 #ifdef CONFIG_OEPL_SUBGIG_SUPPORT
     if(SubGig_radio_init(curSubGhzChannel)) {
     // Ether we don't have a cc1101 or it's not working
@@ -927,7 +951,6 @@ void app_main(void) {
        ESP_LOGI(TAG,"CC1101 detected.");
     }
 #endif
-    radioSetTxPower(10);
     cacheInit();  // last: takes what is left of the heap
 
     pr("RES>");
