@@ -40,6 +40,7 @@
 #define BLE_MAIN_STATE_UPLOAD 3
 #define BLE_MAIN_STATE_ATC_BLE_OEPL_UPLOAD 4
 #define BLE_MAIN_STATE_ATC_BLE_OEPL_CMD 5
+#define BLE_MAIN_STATE_GICISKY_LED 6
 
 // expectedNextCheckin sentinel that the web frontend renders as "In deep sleep"
 #define BLE_DEEPSLEEP_CHECKIN 3216153600
@@ -562,6 +563,57 @@ static void BLE_finishCommand(bool markSleep) {
     }
 }
 
+// LED flash on a Gicisky display with its factory firmware. It has no pattern player;
+// its control characteristic takes one "flash light" frame at a time:
+//   22 <r> <g> <b> <interval ms, u16 LE> <duration s, u32 LE>   (echoed back)
+// This comes from the vendor's Android app and was confirmed on a 2.9" BWRY (fw 0x8101).
+// A new frame replaces the one before, and each colour channel is either on or off,
+// so the three colours of an OEPL pattern are played as a sequence of frames.
+struct GicLedStep {
+    uint8_t rgb[3];
+    uint16_t intervalMs;
+    uint8_t secs;
+    uint32_t waitMs;
+};
+#define GIC_LED_MAX_STEPS 24
+#define GIC_LED_MAX_TOTAL_MS 60000
+static GicLedStep BLE_gicLedSteps[GIC_LED_MAX_STEPS];
+static uint8_t BLE_gicLedCount = 0;
+static uint8_t BLE_gicLedStep = 0;
+static uint32_t BLE_gicLedNext = 0;
+
+// The 12-byte OEPL LED pattern (byte 0: brightness << 4 | mode; per colour: RGB332,
+// speed << 4 | count in 0.1 s, delay in 0.1 s; byte 10: repeats - 1) as frames.
+// Brightness has no equivalent. Returns false when there is nothing to play.
+static bool BLE_gicLedPrepare(const uint8_t* p) {
+    BLE_gicLedCount = 0;
+    BLE_gicLedStep = 0;
+    if ((p[0] & 0x0F) != 1) return false;  // only "flash" plays anything; the LED goes off by itself
+    uint32_t total = 0;
+    const uint16_t repeats = (uint16_t)p[10] + 1;
+    for (uint16_t r = 0; r < repeats; r++) {
+        for (uint8_t g = 0; g < 3; g++) {
+            const uint8_t c = p[1 + g * 3];
+            const uint8_t speed = p[2 + g * 3] >> 4;
+            const uint8_t count = p[2 + g * 3] & 0x0F;
+            const uint8_t delay = p[3 + g * 3];
+            if (count == 0 || speed == 0 || c == 0) continue;
+            if (BLE_gicLedCount >= GIC_LED_MAX_STEPS || total >= GIC_LED_MAX_TOTAL_MS) return BLE_gicLedCount > 0;
+            GicLedStep& st = BLE_gicLedSteps[BLE_gicLedCount++];
+            st.rgb[0] = ((c >> 5) & 0x07) ? 0xFF : 0x00;
+            st.rgb[1] = ((c >> 2) & 0x07) ? 0xFF : 0x00;
+            st.rgb[2] = (c & 0x03) ? 0xFF : 0x00;
+            st.intervalMs = speed * 100;
+            const uint32_t onMs = (uint32_t)count * speed * 200;  // 'count' on/off cycles
+            st.secs = (onMs + 999) / 1000;
+            if (st.secs == 0) st.secs = 1;
+            st.waitMs = (uint32_t)st.secs * 1000 + delay * 100;
+            total += st.waitMs;
+        }
+    }
+    return BLE_gicLedCount > 0;
+}
+
 void BLETask(void* parameter) {
     vTaskDelay(5000 / portTICK_PERIOD_MS);
     Serial.println("BLE task started");
@@ -754,6 +806,30 @@ void BLETask(void* parameter) {
                                 }
                             }
                         } else {  // This is a Gicisky display
+                            // A queued command is not an image. The factory firmware only has an
+                            // equivalent for the LED flash; anything else is cleared, so it can't
+                            // reach the image compressor or hold up the queue.
+                            uint8_t ledPattern[12];
+                            const int gicCmd = get_Gicisky_command(BLE_curr_address, ledPattern);
+                            if (gicCmd >= 0) {
+                                if (gicCmd == 0 || !BLE_gicLedPrepare(ledPattern)) {
+                                    Serial.println("BLE Gicisky: command has no equivalent, clearing it");
+                                    BLE_finishCommand(false);
+                                } else if (BLE_connect(BLE_curr_address, BLE_TYPE_GICISKY)) {
+                                    // Cleared now, so a link that drops mid-pattern only cuts the
+                                    // flash short instead of replaying it.
+                                    BLE_finishCommand(false);
+                                    BLE_gicLedNext = millis();
+                                    ble_main_state = BLE_MAIN_STATE_GICISKY_LED;
+                                } else if (++BLE_cmd_conn_fails >= 5) {
+                                    Serial.println("BLE Gicisky LED: giving up after repeated connect failures");
+                                    BLE_cmd_conn_fails = 0;
+                                    BLE_err_counter = 0;
+                                    BLE_reportFailed();
+                                }
+                                BLE_last_pending_check = millis();
+                                break;  // handled this pending item, skip the image path
+                            }
                             // Here we create the compressed buffer
                             // A Gicisky frame is compressed in place here, so this one is
                             // scratch space of an unknown size and keeps its constant.
@@ -947,6 +1023,28 @@ void BLETask(void* parameter) {
                         BLE_upload_isFw = false;
                         BLE_upload_lastBlock = false;
                     }
+                }
+                break;
+            }
+            case BLE_MAIN_STATE_GICISKY_LED: {
+                bool finish = !BLE_connected;
+                if (!finish && (int32_t)(millis() - BLE_gicLedNext) >= 0) {
+                    if (BLE_gicLedStep >= BLE_gicLedCount) {
+                        finish = true;
+                    } else {
+                        const GicLedStep& st = BLE_gicLedSteps[BLE_gicLedStep++];
+                        uint8_t frame[10] = {0x22, st.rgb[0], st.rgb[1], st.rgb[2],
+                                             (uint8_t)(st.intervalMs & 0xFF), (uint8_t)(st.intervalMs >> 8),
+                                             st.secs, 0x00, 0x00, 0x00};
+                        BLE_write(ctrlChar, frame, sizeof(frame), true);
+                        Serial.printf("BLE Gicisky LED step %u/%u\r\n", BLE_gicLedStep, BLE_gicLedCount);
+                        BLE_gicLedNext = millis() + st.waitMs;
+                    }
+                }
+                if (finish) {
+                    if (BLE_connected) pClient->disconnect();
+                    ble_main_state = BLE_MAIN_STATE_IDLE;
+                    BLE_last_pending_check = millis();
                 }
                 break;
             }
