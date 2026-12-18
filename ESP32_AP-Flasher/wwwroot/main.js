@@ -48,6 +48,7 @@ let getTagtypeBusy = false;
 
 function updateRadioPower(data) {
 	const radioPower = $('#apcfgradiopower');
+	if (!radioPower) return;
 	const powerSteps = data.radiopowersteps ?? [];
 	radioPower.disabled = powerSteps.length === 0;
 	$('#apcfgradiopowerrow').hidden = radioPower.disabled;
@@ -1029,7 +1030,7 @@ $('#apcfgsave').onclick = function () {
 	let formData = new FormData();
 	formData.append("alias", $('#apcfgalias').value);
 	const radioPower = $('#apcfgradiopower');
-	if (!radioPower.disabled) {
+	if (radioPower && !radioPower.disabled) {
 		if (!radioPower.reportValidity()) return;
 		formData.append("radiopower", radioPower.value);
 	}
