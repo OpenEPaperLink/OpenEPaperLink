@@ -267,6 +267,31 @@ extern void forgetHwType(const uint16_t id);
 /// @return false If not
 extern bool setVarDB(const std::string& key, const String& value, const bool notify = true);
 
+/// @brief Resolve a per-tag template variable
+///
+/// Answers "<MAC>.<field>", with the MAC as 12 or 16 hex digits, and "own.<field>"
+/// for the tag currently being rendered (see @ref RenderTagScope). Fields are matched
+/// case insensitively: mac, alias, temperature, humidity, battery, batterymv, rssi,
+/// lqi, hwtype, ver.
+///
+/// For "own." the tag's own MAC-prefixed entry in @ref varDB is tried first, so a
+/// template can reach custom tag data through "own." as well.
+/// @param name Variable name as it appears between the braces
+/// @param out Receives the value, untouched when this returns false
+/// @return true if @ref name is a per-tag variable with a value
+extern bool getTagVar(const std::string& name, String& out);
+
+/// @brief Makes a tag the one "own." resolves to, for the lifetime of the object
+/// @note Only the drawing task renders, so this needs no lock. Nesting is not supported:
+/// the destructor clears the tag rather than restoring an outer one.
+class RenderTagScope {
+   public:
+    explicit RenderTagScope(const tagRecord* taginfo);
+    ~RenderTagScope();
+    RenderTagScope(const RenderTagScope&) = delete;
+    RenderTagScope& operator=(const RenderTagScope&) = delete;
+};
+
 extern void cleanupCurrent();
 extern void pushTagInfo(tagRecord* taginfo);
 extern void popTagInfo(const uint8_t mac[8] = nullptr);

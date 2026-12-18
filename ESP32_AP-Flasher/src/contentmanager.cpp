@@ -210,6 +210,9 @@ static bool resendCurrentImage(const uint8_t mac[8], const tagRecord *taginfo, c
 }
 
 void drawNew(const uint8_t mac[8], tagRecord *&taginfo) {
+    // What "own." refers to while this tag's content is drawn
+    RenderTagScope renderScope(taginfo);
+
     time_t now;
     time(&now);
 
