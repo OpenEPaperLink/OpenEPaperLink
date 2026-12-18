@@ -20,6 +20,10 @@
 #define TFT_BACKLIGHT 14
 #endif
 
+#ifdef HAS_ETHERNET
+#include <ETH.h>
+#endif
+
 TFT_eSPI tft2 = TFT_eSPI();
 uint8_t YellowSense = 0;
 bool tftLogscreen = true;
@@ -430,7 +434,18 @@ void sendAvail(uint8_t wakeupReason) {
     uint8_t mac[6];
     WiFi.macAddress(mac);
     memcpy(&eadr.src, mac, 6);
-    eadr.adr.lastPacketRSSI = WiFi.RSSI();
+
+    int8_t rssi = 0;
+#ifdef HAS_ETHERNET
+    if (ETH.linkUp()) {
+        rssi = -1; // Ethernet connected: non-zero sentinel so the UI marks the tag as active, maybe insert linkspeed?
+    } else
+#endif
+    {
+        rssi = WiFi.RSSI();
+    }
+    eadr.adr.lastPacketRSSI = (rssi != 0) ? rssi : -1;
+
     eadr.adr.currentChannel = config.channel;
 #ifdef TFT_HW_TYPE
     eadr.adr.hwType = TFT_HW_TYPE;
