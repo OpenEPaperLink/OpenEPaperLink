@@ -185,6 +185,7 @@ void fillNode(JsonObject& tag, const tagRecord* taginfo) {
     tag["LQI"] = taginfo->LQI;
     tag["RSSI"] = taginfo->RSSI;
     tag["temperature"] = taginfo->temperature;
+    if (taginfo->humidity) tag["humidity"] = (taginfo->humidity - 1) / 100.0;
     tag["batteryMv"] = taginfo->batteryMv;
     tag["hwType"] = taginfo->hwType;
     tag["wakeupReason"] = taginfo->wakeupReason;
@@ -291,6 +292,8 @@ bool loadDB(const String& filename) {
                     taginfo->LQI = tag["LQI"];
                     taginfo->RSSI = tag["RSSI"];
                     taginfo->temperature = tag["temperature"];
+                    const float rh = tag["humidity"] | -1.0f;
+                    taginfo->humidity = rh >= 0 ? (uint16_t)(rh * 100) + 1 : 0;
                     taginfo->batteryMv = tag["batteryMv"];
                     taginfo->hwType = (uint16_t)tag["hwType"];
                     taginfo->wakeupReason = tag["wakeupReason"];
@@ -499,6 +502,7 @@ HwType getHwType(const uint16_t id) {
             filter["shortlut"] = true;
             filter["zlib_compression"] = true;
             filter["g5_compression"] = true;
+            filter["options"] = true;
             filter["highlight_color"] = true;
             filter["colortable"] = true;
             JsonDocument doc;
@@ -524,6 +528,10 @@ HwType getHwType(const uint16_t id) {
                     hwType.g5 = strtol(doc["g5_compression"], nullptr, 16);
                 } else {
                     hwType.g5 = 0;
+                }
+                hwType.humidity = false;
+                for (JsonVariant option : doc["options"].as<JsonArray>()) {
+                    if (option == "humidity") hwType.humidity = true;
                 }
                 hwType.highlightColor = doc["highlight_color"].is<uint16_t>() ? doc["highlight_color"].as<uint16_t>() : 2;
                 JsonObject colorTable = doc["colortable"];

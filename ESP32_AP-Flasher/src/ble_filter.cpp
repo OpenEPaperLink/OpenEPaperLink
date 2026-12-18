@@ -49,6 +49,14 @@ struct BleAdvDataStructV2Ext {
     uint16_t img_crc;     // CRC-16/CCITT-FALSE over the 8 byte dataVer on the panel
     uint8_t wake_reason;  // event counter : 4 | reason : 4, see bleWakeEvent()
 } __packed;
+// Behind that tail again, on the same terms: the version byte stays 2 and
+// CAPABILITY_HAS_HUMIDITY says it is there. It sits after the ext fields, so
+// a tag that sends it sends those too - the length check below covers both.
+// Hundredths of a percent plus one, the encoding AvailDataReq.reserved[3..4]
+// uses on the radio, which is where this is handed on.
+struct BleAdvDataStructV2Hum {
+    uint16_t humidity;
+} __packed;
 
 // The wake-up reason byte of such a tag, turned into a one-shot event.
 //
@@ -238,6 +246,15 @@ bool BLE_filter_add_device(BLEAdvertisedDevice advertisedDevice) {
                             manuDatalen >= (int)(sizeof(BleAdvDataStructV2) + sizeof(BleAdvDataStructV2Ext))) {
                             memcpy(&extAdvData, manuData + sizeof(BleAdvDataStructV2), sizeof(BleAdvDataStructV2Ext));
                             haveExtAdvData = true;
+                        }
+                        if ((inAdvData.capabilities & CAPABILITY_HAS_HUMIDITY) &&
+                            manuDatalen >= (int)(sizeof(BleAdvDataStructV2) + sizeof(BleAdvDataStructV2Ext) +
+                                                 sizeof(BleAdvDataStructV2Hum))) {
+                            struct BleAdvDataStructV2Hum humAdvData;
+                            memcpy(&humAdvData, manuData + sizeof(BleAdvDataStructV2) + sizeof(BleAdvDataStructV2Ext),
+                                   sizeof(BleAdvDataStructV2Hum));
+                            theAdvData.adr.reserved[3] = (uint8_t)(humAdvData.humidity & 0xff);
+                            theAdvData.adr.reserved[4] = (uint8_t)(humAdvData.humidity >> 8);
                         }
                     } else {
                         printf("Version 2 data length incorrect!\r\n");

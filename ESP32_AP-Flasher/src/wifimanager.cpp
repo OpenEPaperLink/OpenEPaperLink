@@ -297,6 +297,11 @@ bool WifiManager::connectToWifi(String ssid, String pass, bool savewhensuccessfu
     terminalLog("Connecting to WiFi...");
     // logLine("Connecting to WiFi...");
     WiFi.persistent(savewhensuccessfull);
+    // Scan all channels and join the strongest AP for this SSID. The default fast scan
+    // joins the first match found (lowest channel), which in mesh/repeater setups is
+    // often a distant, weak AP (#639). Also applies to auto-reconnects.
+    WiFi.setScanMethod(WIFI_ALL_CHANNEL_SCAN);
+    WiFi.setSortMethod(WIFI_CONNECT_AP_BY_SIGNAL);
     WiFi.begin(_ssid.c_str(), _pass.c_str());
     _connected = waitForConnection();
     return _connected;

@@ -470,6 +470,12 @@ function processTags(tagArray) {
 			if (element.batteryMv != 0 && element.batteryMv != 1337) {
 				statusline += ", " + (element.batteryMv == 2600 ? "&#x2265;" : "") + (element.batteryMv / 1000) + "V";
 			}
+			if (element.RSSI != 100 && element.temperature) {
+				statusline += ", " + element.temperature + "&deg;C";
+			}
+			if (element.humidity !== undefined) {
+				statusline += ", " + element.humidity.toFixed(1) + "%rH";
+			}
 			$('#tag' + tagmac + ' .received').innerHTML = statusline;
 			$('#tag' + tagmac + ' .received').style.opacity = "1";
 

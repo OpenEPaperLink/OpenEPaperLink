@@ -843,6 +843,20 @@ void processDataReq(struct espAvailDataReq* eadr, bool local, IPAddress remoteIP
             taginfo->tagSoftwareVersion = eadr->adr.tagSoftwareVersion;
         }
 
+        // Humidity rides in the reserved bytes a tag on the radio leaves at
+        // zero, as hundredths of a percent plus one, little endian. There is
+        // no capability bit to announce it with - that field is a byte and all
+        // eight of its bits are spoken for - so the tag type has to say that
+        // its firmware puts humidity there, through "humidity" in its options.
+        // Without that, another firmware could be using the same bytes for
+        // something else entirely and we would publish it as a humidity.
+        // Read after hwType above, so a check-in that changes the type is
+        // judged by the type it is announcing.
+        {
+            const uint16_t rh = eadr->adr.reserved[3] | (eadr->adr.reserved[4] << 8);
+            taginfo->humidity = (rh <= 10001 && getHwType(taginfo->hwType).humidity) ? rh : 0;
+        }
+
         // What the tag says is on its panel, against what this AP last sent it.
         //
         // A display can lose its image without this AP hearing about it: it

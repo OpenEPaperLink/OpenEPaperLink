@@ -17,7 +17,7 @@
 #define NO_SUBGHZ_CHANNEL  255
 class tagRecord {
    public:
-    tagRecord() : mac{0}, version(0), alias(""), lastseen(0), nextupdate(0), contentMode(0), pendingCount(0), md5{0}, expectedNextCheckin(0), modeConfigJson(""), LQI(0), RSSI(0), temperature(0), batteryMv(0), hwType(0), wakeupReason(0), capabilities(0), lastfullupdate(0), isExternal(false), lastHeardOnRadio(false), apIp(IPAddress(0, 0, 0, 0)), pendingIdle(0), rotate(0), lut(0), tagSoftwareVersion(0), imgCrc(0), imgCrcValid(0), currentChannel(0), dataType(0), imageDataType(0), filename(""), data(nullptr), len(0), invert(0), updateCount(0), updateLast(0) {}
+    tagRecord() : mac{0}, version(0), alias(""), lastseen(0), nextupdate(0), contentMode(0), pendingCount(0), md5{0}, expectedNextCheckin(0), modeConfigJson(""), LQI(0), RSSI(0), temperature(0), humidity(0), batteryMv(0), hwType(0), wakeupReason(0), capabilities(0), lastfullupdate(0), isExternal(false), lastHeardOnRadio(false), apIp(IPAddress(0, 0, 0, 0)), pendingIdle(0), rotate(0), lut(0), tagSoftwareVersion(0), imgCrc(0), imgCrcValid(0), currentChannel(0), dataType(0), imageDataType(0), filename(""), data(nullptr), len(0), invert(0), updateCount(0), updateLast(0) {}
 
     uint8_t mac[8];
     uint8_t version;
@@ -32,6 +32,7 @@ class tagRecord {
     uint8_t LQI;
     int8_t RSSI;
     int8_t temperature;
+    uint16_t humidity;
     uint16_t batteryMv;
     uint16_t hwType;
     uint8_t wakeupReason;
@@ -168,6 +169,7 @@ struct HwType {
     uint8_t shortlut;
     uint8_t zlib;
     uint8_t g5;
+    bool humidity;  // the type's options array carries "humidity"
     uint16_t highlightColor;
     std::vector<Color> colortable;
     std::vector<Color> nominal;  // the colour each colortable entry stands for, when that differs (empty: the same)
