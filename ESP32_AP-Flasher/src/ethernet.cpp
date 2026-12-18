@@ -81,7 +81,11 @@ static bool w5500Begin() {
     w5500Config.int_gpio_num = ETHERNET_SPI_INT;
     eth_mac_config_t macConfig = ETH_MAC_DEFAULT_CONFIG();
     eth_phy_config_t phyConfig = ETH_PHY_DEFAULT_CONFIG();
-    phyConfig.reset_gpio_num = ETHERNET_SPI_RST;
+    
+    // Hardware reset was already performed in w5500Found(); a second reset here clears W5500 MAC/interrupt state
+    // phyConfig.reset_gpio_num = ETHERNET_SPI_RST;
+    phyConfig.reset_gpio_num = -1;
+
     esp_eth_mac_t *mac = esp_eth_mac_new_w5500(&w5500Config, &macConfig);
     esp_eth_phy_t *phy = esp_eth_phy_new_w5500(&phyConfig);
 
