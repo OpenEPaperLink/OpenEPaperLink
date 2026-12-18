@@ -113,7 +113,7 @@ struct v2Hello {
 #define V2_TX_POWER_MIN_C6_DBM (-15)
 #define V2_TX_POWER_MIN_H2_DBM (-24)
 #define V2_TX_POWER_MAX_DBM 20
-#define V2_TX_POWER_DEFAULT_DBM 9
+#define V2_TX_POWER_DEFAULT_DBM V2_TX_POWER_MAX_DBM
 #define V2_TX_POWER_STEP_DB 3
 #define V2_CFG_LOG_FRAMES 0x01
 // Bits 1-2: the tag inventory lock (the AP's "Lock tag inventory" setting). Locked, the radio answers

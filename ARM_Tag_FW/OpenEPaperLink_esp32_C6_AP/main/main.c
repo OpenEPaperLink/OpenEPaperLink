@@ -137,7 +137,7 @@ static const int8_t radioPowerMinDbm = V2_TX_POWER_MIN_H2_DBM;
 #else
 static const int8_t radioPowerMinDbm = V2_TX_POWER_MIN_C6_DBM;
 #endif
-static bool reportTxPowerDetails = false;
+static bool peerSupportsTxPower = false;
 
 uint8_t curPendingData = 0;
 uint8_t curNoUpdate    = 0;
@@ -381,6 +381,7 @@ static bool processAscii(uint8_t lastchar) {
         delay(V2_SWITCH_DELAY_MS);
         uart_switch_speed(V2_BAUD);
         uartFlushInput();
+        peerSupportsTxPower = false;
         v2Start();
         ESP_LOGW(TAG, "protocol v2");
         return true;
@@ -418,7 +419,7 @@ static void fillStatus(struct v2Reply *reply) {
     reply->type            = V2_STATUS;
     reply->len             = sizeof(st);
     memcpy(reply->data, &st, sizeof(st));
-    if (reportTxPowerDetails) {
+    if (peerSupportsTxPower) {
         const struct v2StatusTxPower power = {
             .effectiveDbm = v2TxPowerStepDbm(esp_ieee802154_get_txpower(), radioPowerMinDbm),
             .minDbm = radioPowerMinDbm,
@@ -445,7 +446,9 @@ static void fillHelloReply(struct v2Reply *reply) {
 }
 
 static void setConfig(const struct v2SetConfig *sc, size_t len, struct v2Reply *reply) {
-    if (sc->txPowerDbm != V2_CFG_UNCHANGED_POWER &&
+    // Older S3 firmware sends a fixed 10 dBm even though it has no power setting.
+    const bool setTxPower = peerSupportsTxPower && sc->txPowerDbm != V2_CFG_UNCHANGED_POWER;
+    if (setTxPower &&
         (sc->txPowerDbm < radioPowerMinDbm || sc->txPowerDbm > V2_TX_POWER_MAX_DBM)) {
         nak(reply, V2_NAK_INVALID_PARAM);
         return;
@@ -485,7 +488,7 @@ static void setConfig(const struct v2SetConfig *sc, size_t len, struct v2Reply *
         curChannel = sc->channel;
     }
     led_set_brightness(sc->ledBrightness);
-    if (sc->txPowerDbm != V2_CFG_UNCHANGED_POWER) {
+    if (setTxPower) {
         curPower = sc->txPowerDbm;
         radioSetTxPower(curPower);
     }
@@ -539,7 +542,7 @@ void v2HandleRequest(uint8_t type, const uint8_t *payload, size_t len, struct v2
             } else if (((const struct v2Hello *) payload)->protoMajor != V2_PROTO_MAJOR) {
                 nak(reply, V2_NAK_INVALID_PARAM);
             } else {
-                reportTxPowerDetails = (((const struct v2Hello *) payload)->wantedCaps & V2_CAP_TX_POWER) != 0;
+                peerSupportsTxPower = (((const struct v2Hello *) payload)->wantedCaps & V2_CAP_TX_POWER) != 0;
                 fillHelloReply(reply);
             }
             break;
