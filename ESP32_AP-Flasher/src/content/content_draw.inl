@@ -30,12 +30,21 @@ void replaceVariables(String &format) {
         const std::string variableName = format.substring(openBraceIndex + 1, closeBraceIndex).c_str();
         const std::string varKey = "{" + variableName + "}";
         const auto var = varDB.find(variableName);
+        String replacement("-");
+        String tagValue;
         if (var != varDB.end()) {
-            format.replace(varKey.c_str(), var->second.value);
-        } else {
-            format.replace(varKey.c_str(), "-");
+            replacement = var->second.value;
+        } else if (getTagVar(variableName, tagValue)) {
+            // "<MAC>.<field>" and "own.<field>", answered from the tag record itself.
+            // After varDB, so an explicitly set variable still wins over the built-in.
+            replacement = tagValue;
         }
-        startIndex = closeBraceIndex + 1;
+        format.replace(varKey.c_str(), replacement);
+        // replace() rewrote every occurrence, so closeBraceIndex points into the
+        // string as it was. Carrying on from it skipped the next variable on the
+        // line whenever the value was shorter than "{name}" - which a number
+        // nearly always is. Continue after the text just inserted instead.
+        startIndex = openBraceIndex + replacement.length();
     }
 }
 
