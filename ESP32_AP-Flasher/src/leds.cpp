@@ -120,17 +120,24 @@ static bool rgbWritten = false;
 
 void showRGB() {
     // maxledbrightness takes effect at the next show, as with FastLED's setBrightness()
-    const uint16_t scale = maxledbrightness + 1;
+    // 0 is really off: a scale of 1 would still light the led now and then, through the dithering
+    const uint16_t scale = maxledbrightness ? maxledbrightness + 1 : 0;
     const uint8_t channel[3] = {leds[0].r, leds[0].g, leds[0].b};
     uint8_t out[3];
     ditherPending = false;
+    if (scale == 0) memset(ditherRemainder, 0, sizeof(ditherRemainder));
     for (int i = 0; i < 3; i++) {
         const uint16_t value = channel[i] * scale + ditherRemainder[i];
         out[i] = value >> 8;
         ditherRemainder[i] = value & 0xFF;
         if (ditherRemainder[i]) ditherPending = true;
     }
-    neopixelWrite(FLASHER_RGB_LED, out[0], out[1], out[2]);
+    // neopixelWrite() takes red, green, blue and sends them as green, red, blue. Hand it the channels
+    // such that they go out in the order of this led.
+    const uint8_t first = out[(FLASHER_RGB_LED_ORDER >> 6) & 3];
+    const uint8_t second = out[(FLASHER_RGB_LED_ORDER >> 3) & 3];
+    const uint8_t third = out[FLASHER_RGB_LED_ORDER & 3];
+    neopixelWrite(FLASHER_RGB_LED, second, first, third);
     rgbWritten = true;
 }
 
