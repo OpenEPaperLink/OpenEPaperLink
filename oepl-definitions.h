@@ -30,6 +30,7 @@
 #define SOLUM_M3_BWY_26 0x3A
 #define SOLUM_M3_BWR_29 0x33	// the 'standard' SSD1619 version
 #define SOLUM_M3_BWY_29 0x3B
+#define SOLUM_M3_BWR_29_CC1310 0x5B	// sub-GHz, firmware: https://github.com/fl0eb/Tag_FW_CC1310_Newton_M3
 #define SOLUM_M3_BW_29 0x40
 #define SOLUM_M3_BWR_42 0x34
 #define SOLUM_M3_BWY_42 0x3C
