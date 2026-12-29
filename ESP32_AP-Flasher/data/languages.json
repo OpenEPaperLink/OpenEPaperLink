@@ -82,5 +82,12 @@
     "days": [ "Pühapäev", "Esmaspäev", "Teisipäev", "Kolmapäev", "Neljapäev", "Reede", "Laupäev" ],
     "months": [ "Jaanuar", "Veebruar", "Märts", "Aprill", "Mai", "Juuni", "Juuli", "August", "September", "Oktoober", "November", "Detsember" ],
     "date_format": [ "%d-%m-%Y", "%d-%m" ]
+  },
+    "12": {
+    "language": "it",
+    "daysShort": [ "D", "L", "M", "M", "G", "V", "S" ],
+    "days": [ "Domenica", "Lunedì", "Martedì", "Mercoledì", "Giovedì", "Venerdì", "Sabato" ],
+    "months": [ "Gennaio", "Febbraio", "Marzo", "Aprile", "Maggio", "Giugno", "Luglio", "Agosto", "Settembre", "Ottobre", "Novembre", "Dicembre" ],
+    "date_format": [ "%d/%m/%Y", "%d-%m" ]
   }
 }
