@@ -1,0 +1,34 @@
+{
+	"version": 1,
+	"name": "TFT 240x240",
+	"width": 240,
+	"height": 240,
+	"rotatebuffer": 0,
+	"bpp": 16,
+	"colortable": {
+		"white": [ 255, 255, 255 ],
+		"black": [ 0, 0, 0 ],
+		"red": [ 255, 0, 0 ]
+	},
+	"shortlut": 0,
+	"options": [ ],
+	"contentids": [ 22, 1, 2, 3, 4, 8, 7, 19, 10, 11, 21 ],
+	"usetemplate": 1,
+	"template": {
+		"21": [
+			{ "box": [ 0, 0, 240, 240, 1 ] },
+			{ "text": [ 15, 10, "OpenEPaperLink", "calibrib30", 2, 0, 0, 1 ] },
+			{ "text": [ 50, 40, "Access Point", "calibrib30", 2, 0, 0, 1 ] },
+			{ "text": [ 10, 80, "IP Address:", "bahnschrift20", "#888888", 0, 0, 1 ] },
+			{ "circle": [ 22, 112, 3, 0 ] },
+			{ "text": [ 35, 105, "{ap_ip}", "bahnschrift20", 0, 0, 0, 1 ] },
+			{ "text": [ 10, 130, "Channel:", "bahnschrift20", "#888888", 0, 0, 1 ] },
+			{ "circle": [ 22, 162, 3, 0 ] },
+			{ "text": [ 35, 155, "{ap_ch}", "bahnschrift20", 0, 0, 0, "1" ] },
+			{ "text": [ 10, 180, "Tag count:", "bahnschrift20", "#888888", 0, 0, 1 ] },
+			{ "circle": [ 22, 212, 3, 0 ] },
+			{ "text": [ 35, 205, "{ap_tagcount}", "bahnschrift20", 0, 0, 0, "1" ] },
+			{ "text": [ 165, 225, "{ap_date}", "calibrib16", 0, 0, 0, "1" ] }
+		]
+	}
+}
