@@ -1,7 +1,23 @@
 #include <Arduino.h>
 
 #ifdef HAS_RGB_LED
-// One WS2812B led, driven with neopixelWrite(); the color names and values are FastLED's
+// The order in which the led expects its colors, one octal digit per byte sent (0 = red, 1 = green,
+// 2 = blue). The values are those of FastLED's EOrder.
+#define LED_RGB 0012
+#define LED_RBG 0021
+#define LED_GRB 0102
+#define LED_GBR 0120
+#define LED_BRG 0201
+#define LED_BGR 0210
+
+// WS2812B, SK6812 and most compatible leds want GRB, but some boards carry a led that wants another
+// order. Set it per environment: -D FLASHER_RGB_LED_ORDER=LED_RGB
+// Only for leds with three colors: a four color (RGBW) SK6812 needs 32 bits, neopixelWrite() sends 24.
+#ifndef FLASHER_RGB_LED_ORDER
+#define FLASHER_RGB_LED_ORDER LED_GRB
+#endif
+
+// One WS2812B (or compatible) led, driven with neopixelWrite(); the color names and values are FastLED's
 struct CRGB {
     enum HTMLColorCode : uint32_t {
         Aqua = 0x00FFFF,
