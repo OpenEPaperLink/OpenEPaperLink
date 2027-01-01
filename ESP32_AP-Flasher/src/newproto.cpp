@@ -602,9 +602,19 @@ void processXferComplete(struct espXferComplete* xfc, bool local) {
                 if (queueItem->pendingdata.availdatainfo.dataType != DATATYPE_FW_UPDATE) contentFS->remove(queueItem->filename);
             }
         }
-        memcpy(md5bytes, &queueItem->pendingdata.availdatainfo.dataVer, sizeof(uint64_t));
-        memset(md5bytes + sizeof(uint64_t), 0, 16 - sizeof(uint64_t));
-        haveMd5 = true;
+        // What was delivered becomes the md5 of what the tag holds - but only if it was
+        // content. A command is not: sendTagCommand() builds its item from a zeroed struct,
+        // so its dataVer is the command's own payload, or nothing at all. Stored as the md5,
+        // that threw away the image this AP had delivered: the next content pass found "not
+        // the same image" and sent the whole thing again, and the CRC a display reports was
+        // from then on compared against the CRC of eight zero bytes (0x313E, "no image"),
+        // so it was told off for not showing its content after every single check-in. Every
+        // other type that gets queued carries the md5 of a real file (prepareDataAvail).
+        if (queueItem->pendingdata.availdatainfo.dataType != DATATYPE_COMMAND_DATA) {
+            memcpy(md5bytes, &queueItem->pendingdata.availdatainfo.dataVer, sizeof(uint64_t));
+            memset(md5bytes + sizeof(uint64_t), 0, 16 - sizeof(uint64_t));
+            haveMd5 = true;
+        }
         dequeueItem(xfc->src);
     }
 
@@ -760,6 +770,10 @@ void processDataReq(struct espAvailDataReq* eadr, bool local, IPAddress remoteIP
     // BLE displays don't get their instructions from the radio
     const BleFamily family = tagBleFamily(eadr->src, taginfo, eadr->adr.hwType);
     const bool bleTag = family != BLE_FAMILY_NONE;
+    // This display advertises the CRC of what is on its glass (reserved[0..1], set by
+    // ble_filter.cpp), so there is no need to reason from a wake-up reason about whether it
+    // still shows what this AP sent: the comparison further down knows.
+    const bool reportsImgCrc = bleTag && eadr->adr.reserved[2] == 1;
     if (offeredKnown && !bleTag) {
         // The tag sleeps what the radio told it just now, counted down since it was announced (#466).
         // Without an instruction it checks in again after about 40 seconds.
@@ -781,7 +795,21 @@ void processDataReq(struct espAvailDataReq* eadr, bool local, IPAddress remoteIP
 
     if (eadr->adr.lastPacketRSSI != 0) {
         if (eadr->adr.wakeupReason >= 0xE0) {
-            if (taginfo->pendingCount == 0) {
+            // A tag that booted, scanned or was reset is not to be trusted with the image this
+            // AP last sent it, so forget the md5 and let the content pass redraw it.
+            //
+            // Not for a display that reports its image CRC. Such a display raises one of these
+            // reasons over and over without anything being wrong with its panel: a BLE display
+            // that finds no 802.15.4 AP - and in a BLE-only setup there is none - scans, fails,
+            // and marks a network-scan event every 15 minutes (oepl.c in the tag firmware),
+            // each with a moved event counter, so each one reaches this AP as a fresh event.
+            // Every check-in then looked like a reboot: the md5 went, the CRC check below
+            // compared the reported CRC against the CRC of eight zero bytes (0x313E, "no
+            // image"), concluded the tag was not showing its content, and sent the whole image
+            // again - every check-in, for ever, while the panel had been right all along. The
+            // CRC is the better answer anyway: a display that really did reboot shows its own
+            // start screen, which reports a different CRC and runs into the same two lines.
+            if (taginfo->pendingCount == 0 && !reportsImgCrc) {
                 taginfo->nextupdate = 0;
                 memset(taginfo->md5, 0, sizeof(taginfo->md5));
             }
@@ -873,7 +901,7 @@ void processDataReq(struct espAvailDataReq* eadr, bool local, IPAddress remoteIP
         // The answer is the one the reboot case already gives: forget the md5,
         // so drawNew() does not conclude the tag already has this image, and
         // pull nextupdate forward so it goes out now instead of in hours.
-        if (bleTag && eadr->adr.reserved[2] == 1) {
+        if (reportsImgCrc) {
             const uint16_t reported = (uint16_t)(eadr->adr.reserved[0] | (eadr->adr.reserved[1] << 8));
             const uint16_t expected = crc16Ccitt(taginfo->md5, sizeof(uint64_t));
             taginfo->imgCrc = reported;
