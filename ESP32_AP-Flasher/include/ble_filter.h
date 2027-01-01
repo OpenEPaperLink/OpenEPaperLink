@@ -27,6 +27,10 @@ uint32_t get_ATC_BLE_OEPL_image(uint8_t address[8], uint8_t* buffer, uint32_t ma
 // caller should just complete/clear it. isDeepsleep is set for a deep-sleep request so
 // the caller can mark the tag as sleeping once it is acknowledged.
 bool get_ATC_BLE_OEPL_command(uint8_t address[8], uint8_t* frame, uint8_t* frameLen, bool* isDeepsleep);
+// The same for a Gicisky display on its factory firmware: -1 = the pending item is not a
+// command, 0 = a command without a Gicisky equivalent (clear it), 1 = an LED flash, with the
+// 12 OEPL LED-pattern bytes copied to 'pattern'.
+int get_Gicisky_command(uint8_t address[8], uint8_t* pattern);
 // Bytes the queued item needs, 0 when nothing is queued for that display.
 uint32_t get_ATC_BLE_OEPL_pending_len(uint8_t address[8]);
 
