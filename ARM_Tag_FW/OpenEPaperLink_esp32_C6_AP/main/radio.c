@@ -87,7 +87,7 @@ void esp_ieee802154_transmit_done(const uint8_t *frame, const uint8_t *ack, esp_
     }
 }
 static bool zigbee_is_enabled = false;
-void radio_init(uint8_t ch) {
+void radio_init(uint8_t ch, int8_t power) {
     if (packet_buffer == NULL) packet_buffer = xQueueCreate(32, sizeof(struct rxItem));
 
     // this will trigger a "IEEE802154 MAC sleep init failed" when called a second time, but it works
@@ -98,8 +98,8 @@ void radio_init(uint8_t ch) {
     }
     zigbee_is_enabled = true;
     esp_ieee802154_enable();
+    radioSetTxPower(power);
     esp_ieee802154_set_channel(ch);
-    // esp_ieee802154_set_txpower(int8_t power);
     esp_ieee802154_set_panid(PROTO_PAN_ID);
     esp_ieee802154_set_promiscuous(false);
     esp_ieee802154_set_coordinator(false);
@@ -171,7 +171,7 @@ void radioSetChannel(uint8_t ch) {
     ESP_LOGW(TAG, "channel %d", ch);
 }
 
-void radioSetTxPower(uint8_t power) {}
+void radioSetTxPower(int8_t power) { esp_ieee802154_set_txpower(power); }
 
 bool radioTxBusy(void) { return isInTransmit != 0; }
 

@@ -14,10 +14,10 @@ extern uint8_t lastRxLqi;
 extern uint32_t radioRxFrames;
 extern uint32_t radioTxFrames;
 
-void radio_init(uint8_t ch);
+void radio_init(uint8_t ch, int8_t power);
 bool radioTx(uint8_t *packet);
 void radioSetChannel(uint8_t ch);
-void radioSetTxPower(uint8_t power);
+void radioSetTxPower(int8_t power);
 bool radioTxBusy(void);
 int8_t commsRxUnencrypted(uint8_t *data);
 

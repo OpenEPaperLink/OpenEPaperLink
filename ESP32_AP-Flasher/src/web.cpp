@@ -12,6 +12,7 @@
 
 #include <algorithm>
 
+#include "../../oepl-radio-v2.h"
 #include "AsyncJson.h"
 #include "LittleFS.h"
 #include "SPIFFSEditor.h"
@@ -633,6 +634,14 @@ void init_web() {
         response->print("\"C6\": \"" + HasC6 + "\", ");
         response->print("\"H2\": \"" + HasH2 + "\", ");
         response->print("\"TLSR\": \"" + HasTSLR + "\", ");
+        if (apInfo.state == AP_STATE_ONLINE && radioSupportsTxPower()) {
+            response->print("\"radiopowersteps\": [");
+            for (int power = apInfo.radioPowerMinDbm; power < V2_TX_POWER_MAX_DBM; power += V2_TX_POWER_STEP_DB) {
+                response->printf("%d, ", power);
+            }
+            response->printf("%d], \"radiopowerdefault\": %d, \"radiopowercurrent\": %d, ",
+                             V2_TX_POWER_MAX_DBM, V2_TX_POWER_DEFAULT_DBM, apInfo.radioPowerEffectiveDbm);
+        }
 #ifdef SAVE_SPACE
         response->print("\"savespace\": \"1\", ");
 #else
@@ -676,6 +685,20 @@ void init_web() {
     });
 
     server.on("/save_apcfg", HTTP_POST, [](AsyncWebServerRequest *request) {
+        if (request->hasParam("radiopower", true)) {
+            if (apInfo.state != AP_STATE_ONLINE || !radioSupportsTxPower()) {
+                request->send(409, "text/plain", "Radio transmit power control is unavailable");
+                return;
+            }
+            const String value = request->getParam("radiopower", true)->value();
+            char *end;
+            const long power = strtol(value.c_str(), &end, 10);
+            if (end == value.c_str() || *end != '\0' || power < apInfo.radioPowerMinDbm || power > V2_TX_POWER_MAX_DBM) {
+                request->send(400, "text/plain", "Invalid IEEE 802.15.4 transmit power");
+                return;
+            }
+            config.radioPower = static_cast<int8_t>(power);
+        }
         if (request->hasParam("alias", true)) {
             String aliasValue = request->getParam("alias", true)->value();
             size_t aliasLength = aliasValue.length();

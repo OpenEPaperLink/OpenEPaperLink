@@ -90,6 +90,7 @@ Migration step 4. Blocked until the source is available or new firmware is writt
 
 Can be done at any time; not tied to a phase.
 
+- [x] #11 Apply the configured IEEE 802.15.4 transmit power on C6/H2. The default is 20 dBm. The radio applies a custom value after the S3 requests capability bit 7 in HELLO. See [radio-protocol-v2.md](radio-protocol-v2.md).
 - [ ] #16 nRF tag: fix the ping loop (`HAL_msDelay` out of the window) (G1) — Shared_Tag_CPP_Libraries
 - [ ] #21 ZBS and TLSR tags: catch `pleaseWaitMs` underflow (G3, G4) — Tag_FW_ZBS243, OpenEPaperLink_TLSR
 - [ ] #22 TLSR tag: stop receiving when the block is complete (G5)
@@ -103,7 +104,6 @@ Can be done at any time; not tied to a phase.
 
 ## Dropped
 
-- [-] #11 Actually call `esp_ieee802154_set_txpower` (C6) — there is no power setting: the S3 always sends 10, the C6 transmits at the driver default of 20 dBm (maximum); applying the 10 would only reduce range
 - [-] T4 Baud rate to 4–5 Mbaud — 2 Mbaud only: some APs are hand-wired with wires of unknown length (Nic, 2026-10-12)
 - [-] #4 Validity flag and checksum check for the block buffer (C1) — replaced by the block cache with confirmation after the checksum check (#15, #30)
 - [-] #9 Do not pass channel 0 to the 802.15.4 radio (C3) — replaced by fixed SCP fields in the new protocol (#30)

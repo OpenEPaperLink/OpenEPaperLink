@@ -5,6 +5,8 @@
 #include <system.h>
 #include <WiFi.h>
 
+#include <algorithm>
+
 #include "commstructs.h"
 #include "contentmanager.h"
 #include "flasher.h"
@@ -177,14 +179,22 @@ bool sendCancelPending(struct pendingData* pending) {
     if (!apInfo.isOnline) return false;
     return radioTransport->cancelPending(pending);
 }
+bool radioSupportsTxPower() {
+    return radioTransport != legacyRadioTransport() && (apInfo.caps & V2_CAP_TX_POWER) && apInfo.radioPowerMinDbm < 0;
+}
+
 bool sendChannelPower(struct espSetChannelPower* scp) {
     if (apInfo.state == AP_STATE_NORADIO) return true;
     if ((apInfo.state != AP_STATE_ONLINE) && (apInfo.state != AP_STATE_COMING_ONLINE)) return false;
-    if (!radioTransport->setChannelPower(scp)) return false;
+    struct espSetChannelPower settings = *scp;
+    const bool setRadioPower = radioSupportsTxPower();
+    if (setRadioPower) settings.power = static_cast<uint8_t>(std::max(config.radioPower, apInfo.radioPowerMinDbm));
+    if (!radioTransport->setChannelPower(&settings)) return false;
     radioLedBrightness = config.led;
     radioLock = config.lock;
-    apInfo.channel = scp->channel;
-    apInfo.power = scp->power;
+    if (scp->channel || radioTransport == legacyRadioTransport()) apInfo.channel = scp->channel;
+    if (setRadioPower || radioTransport == legacyRadioTransport()) apInfo.power = settings.power;
+    if (setRadioPower) apInfo.radioPowerEffectiveDbm = v2TxPowerStepDbm(static_cast<int8_t>(settings.power), apInfo.radioPowerMinDbm);
     return true;
 }
 bool sendPing() {
@@ -512,6 +522,7 @@ bool bringAPOnline(uint8_t newState) {
         // and CAP> tells whether it speaks protocol v2. The radio sends its tokens after its ACK>, so
         // give the parser a moment.
         apInfo.caps = 0;
+        apInfo.radioPowerMinDbm = 0;
         if (!sendGetInfo()) {
             setAPstate(false, AP_STATE_OFFLINE);
             return false;
