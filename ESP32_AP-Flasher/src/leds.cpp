@@ -162,7 +162,7 @@ void rgbIdleStep() {
 void setBrightness(int brightness) {
     maxledbrightness = brightness;
 
-#if defined HAS_LILYGO_TPANEL || defined HAS_4inch_TPANEL || HAS_TFT
+#if defined HAS_TFT && !defined HAS_LILYGO_TPANEL
     ledcSet(1, config.tft);
 #endif
 }
@@ -172,7 +172,7 @@ void updateBrightnessFromConfig() {
     if (newbrightness != maxledbrightness) {
         setBrightness(newbrightness);
     }
-#if defined HAS_LILYGO_TPANEL || defined HAS_4inch_TPANEL || HAS_TFT
+#if defined HAS_TFT && !defined HAS_LILYGO_TPANEL
     ledcSet(1, config.tft);
 #endif
     if (apInfo.state == AP_STATE_NORADIO) addFadeMono(config.led);
